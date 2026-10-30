@@ -70,7 +70,14 @@ PASOS_INVENTARIO = [
 # PASOS_INVENTARIO (ver `excel_writer._escribir_cuadro_en_wb`).
 PASOS_GANADERO_COMUN = ["cuadro1_ganadero", "cuadro1_ganadero_c2", "cuadro1_ganadero_nuevos", "cuadro2_ganadero"]
 # Solo del libro "ganadero" (no se comparte con predio-ganadero/inventario).
-PASOS_GANADERO = PASOS_GANADERO_COMUN + [
+# Usa "cuadro1_ganadero_libro"/"_c2" (dedup geográfico de "Total ganaderos",
+# ver `_paso_cuadro1_ganadero_libro`) EN VEZ de "cuadro1_ganadero"/"_c2" -
+# decisión explícita del usuario 2026-10-27: inventario/predio-ganadero
+# siguen con la cifra original (vertical-consistente), solo el libro del
+# ganadero adopta el conteo nuevo.
+PASOS_GANADERO = [
+    "cuadro1_ganadero_libro", "cuadro1_ganadero_libro_c2", "cuadro1_ganadero_nuevos", "cuadro2_ganadero",
+] + [
     # Cuadro 4/5: histórico 2023-2025, sin bloque C1/C2 propio (cada uno YA
     # desglosa los 2 ciclos en sus propias columnas, ver
     # `cuadros/ganadero_historico.py`).
@@ -240,6 +247,38 @@ def _paso_cuadro1_ganadero_c2() -> None:
         fila_nacional=FILA_NACIONAL_CUADRO1_COMUN, value_cols=cols, columna_inicio=8,  # H
     )
     print(f"  listo ({time.time()-t0:.1f}s). Filas: {len(tabla)}. Total nacional predios ganaderos: {tabla.iloc[0]['total_predios_ganaderos']:,.1f}")
+
+
+def _paso_cuadro1_ganadero_libro() -> None:
+    """Variante de Cuadro 1 SOLO para el libro del ganadero: "Total
+    ganaderos" usa el dedup geográfico del equipo temático
+    (`dedup_ganaderos=True`, ver `cuadros/comun.generar_cuadro1`) -
+    "Total predios"/"Total predios ganaderos" quedan igual que en
+    `_paso_cuadro1_ganadero`. Inventario/predio-ganadero NO usan este paso,
+    siguen con "cuadro1_ganadero" sin cambios (decisión explícita del
+    usuario 2026-10-27: ahí la suma de municipios/departamentos debe seguir
+    coincidiendo exacto)."""
+    t0 = time.time()
+    print("Cuadro 1 libro ganadero (Total ganaderos con dedup geográfico - Ciclo 1) ...")
+    tabla, cols = comun.generar_cuadro1(ciclo="C1", dedup_ganaderos=True)
+    ensamblador.guardar_pendiente(
+        "cuadro1_ganadero_libro", tabla, tipo="cuadro", hoja="Cuadro 1",
+        fila_nacional=FILA_NACIONAL_CUADRO1_COMUN, value_cols=cols,
+    )
+    print(f"  listo ({time.time()-t0:.1f}s). Filas: {len(tabla)}. Total nacional ganaderos: {tabla.iloc[0]['total_ganaderos']:,.1f}")
+
+
+def _paso_cuadro1_ganadero_libro_c2() -> None:
+    """Igual que `_paso_cuadro1_ganadero_libro`, bloque "Segundo ciclo"
+    (columnas H-J)."""
+    t0 = time.time()
+    print("Cuadro 1 libro ganadero, bloque Segundo ciclo (Total ganaderos con dedup geográfico) ...")
+    tabla, cols = comun.generar_cuadro1(ciclo="C2", dedup_ganaderos=True)
+    ensamblador.guardar_pendiente(
+        "cuadro1_ganadero_libro_c2", tabla, tipo="cuadro", hoja="Cuadro 1",
+        fila_nacional=FILA_NACIONAL_CUADRO1_COMUN, value_cols=cols, columna_inicio=8,  # H
+    )
+    print(f"  listo ({time.time()-t0:.1f}s). Filas: {len(tabla)}. Total nacional ganaderos: {tabla.iloc[0]['total_ganaderos']:,.1f}")
 
 
 def _paso_cuadro1_ganadero_nuevos() -> None:
@@ -876,6 +915,8 @@ _PASO_FUNC = {
     "cuadro8_c2": _paso_cuadro8_c2,
     "cuadro1_ganadero": _paso_cuadro1_ganadero,
     "cuadro1_ganadero_c2": _paso_cuadro1_ganadero_c2,
+    "cuadro1_ganadero_libro": _paso_cuadro1_ganadero_libro,
+    "cuadro1_ganadero_libro_c2": _paso_cuadro1_ganadero_libro_c2,
     "cuadro1_ganadero_nuevos": _paso_cuadro1_ganadero_nuevos,
     "cuadro2_ganadero": _paso_cuadro2_ganadero,
     "cuadro3_ganadero": _paso_cuadro3_ganadero,

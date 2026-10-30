@@ -73,6 +73,18 @@ def construir_base_maestra_c2() -> pd.DataFrame:
     conteo_predios_ganadero = maestra.groupby("IDENT_GANADERO")["predioganid"].transform("count").fillna(1)
     maestra["conteo_predios_ganadero"] = conteo_predios_ganadero
 
+    # `peso_ganadero_municipio`/`peso_ganadero_departamento`: ver docstring
+    # equivalente en `base_maestra_c1.construir_base_maestra_c1` (misma
+    # lógica de negocio del equipo temático 2026-10-27, mismo mecanismo).
+    es_primera_fila_municipio = ~maestra.duplicated(subset=["IDENT_GANADERO", "CODIGO_MUNICIPIO"], keep="first")
+    conteo_municipios_ganadero_depto = (
+        maestra.assign(COD_DEPARTAMENTO=maestra["CODIGO_MUNICIPIO"].str[:2])
+        .groupby(["IDENT_GANADERO", "COD_DEPARTAMENTO"])["CODIGO_MUNICIPIO"]
+        .transform("nunique")
+        .fillna(1)
+    )
+    maestra["conteo_municipios_ganadero_depto"] = conteo_municipios_ganadero_depto
+
     factor = pd.read_csv(
         config.RUTA_FACTOR_GANADERO_C2, sep=";", decimal=",", encoding="utf-8-sig", dtype={"CODIGO_MUNICIPIO": str}
     )
@@ -84,6 +96,12 @@ def construir_base_maestra_c2() -> pd.DataFrame:
 
     maestra["peso_ganadero"] = (1.0 / conteo_predios_ganadero) * maestra["cal_cobertura"]
     maestra["peso_predio_ganadero"] = maestra["calruv"] * maestra["cal_cobertura"]
+
+    maestra["peso_ganadero_municipio"] = pd.Series(es_primera_fila_municipio.to_numpy(), index=maestra.index).astype(float) * maestra["cal_cobertura"]
+    maestra["peso_ganadero_departamento"] = (
+        pd.Series(es_primera_fila_municipio.to_numpy(), index=maestra.index).astype(float)
+        / conteo_municipios_ganadero_depto.to_numpy()
+    ) * maestra["cal_cobertura"]
 
     conteo_ganaderos_por_predio = maestra.groupby("CODIGO_SIT")["predioganid"].transform("count").fillna(1)
     maestra["conteo_ganaderos_por_predio"] = conteo_ganaderos_por_predio

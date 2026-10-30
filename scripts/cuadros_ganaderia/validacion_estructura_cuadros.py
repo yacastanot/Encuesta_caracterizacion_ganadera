@@ -52,6 +52,19 @@ class DefinicionCuadro:
     value_cols: list[str]
     columnas_totales: dict[str, list[str]] = field(default_factory=dict)
     columna_inicio: int = 5
+    # Columnas que NO deben exigir depto=suma(sus municipios) ni
+    # nacional=suma(departamentos) - uso: columnas que cuentan GANADEROS
+    # (personas) bajo la lógica de dedup geográfico del equipo temático
+    # (2026-10-27, ver `agregador.generar_cuadro_dedup_geografico`), donde un
+    # ganadero cuenta 1 vez en CADA municipio/departamento donde tiene
+    # predio - por diseño, esas sumas YA NO coinciden. La consistencia
+    # horizontal (`columnas_totales`, misma fila) y el universo completo
+    # (sin duplicados/faltantes) se siguen exigiendo igual, solo se exime la
+    # vertical. Lista vacía (default) = comportamiento de siempre, exige
+    # vertical en TODAS las `value_cols`. `["*"]` = exime TODAS las
+    # `value_cols` de este cuadro (atajo para cuadros donde absolutamente
+    # todo cuenta ganaderos).
+    columnas_sin_vertical: list[str] = field(default_factory=list)
 
 
 def _definiciones() -> list[DefinicionCuadro]:
@@ -279,13 +292,19 @@ def _definiciones() -> list[DefinicionCuadro]:
             columna_inicio=m.COLUMNA_SEGUNDO_CICLO_C8,
         ),
         DefinicionCuadro(
+            # "total_ganaderos" (SOLO acá, libro del ganadero) usa dedup
+            # geográfico (equipo temático, 2026-10-27) - "total_predios"/
+            # "total_predios_ganaderos" NO cambiaron, siguen
+            # vertical-consistentes. Ver `cuadros/comun.generar_cuadro1`
+            # (`dedup_ganaderos=True`) y `DefinicionCuadro.columnas_sin_vertical`.
             "ganadero_cuadro1", gan, "Cuadro 1", 7,
             ["total_predios", "total_ganaderos", "total_predios_ganaderos"],
+            columnas_sin_vertical=["total_ganaderos"],
         ),
         DefinicionCuadro(
             "ganadero_cuadro1_c2", gan, "Cuadro 1", 7,
             ["total_predios", "total_ganaderos", "total_predios_ganaderos"],
-            columna_inicio=8,
+            columna_inicio=8, columnas_sin_vertical=["total_ganaderos"],
         ),
         DefinicionCuadro(
             "ganadero_cuadro1_nuevos", gan, "Cuadro 1", 7,
@@ -475,34 +494,48 @@ def _definiciones() -> list[DefinicionCuadro]:
             # NO se fuerzan (su "total" es el valor oficial publicado, queda
             # un residuo pequeño frente a nuevos+mantienen, aceptado). `value_cols`
             # tomado directo de la función para no duplicar a mano las 16 columnas.
+            #
+            # "total"/"nuevos"/"mantienen" de los bloques c2025c1/c2025c2 usan
+            # dedup geográfico (equipo temático, 2026-10-27, ver
+            # `ganadero_historico._comparar_bloque_dedup`) - se eximen de la
+            # vertical. Los bloques c2024c1/c2024c2 (copiados del libro
+            # publicado) y "salieron" de los bloques 2025 NO cambiaron, siguen
+            # vertical-consistentes.
             "ganadero_cuadro4_historico", gan, "Cuadro 4", 7,
             ganadero_historico.generar_cuadro4()[1],
             {"c2025c1_total": ["c2025c1_nuevos", "c2025c1_mantienen"], "c2025c2_total": ["c2025c2_nuevos", "c2025c2_mantienen"]},
+            columnas_sin_vertical=["c2025c1_total", "c2025c1_nuevos", "c2025c1_mantienen", "c2025c2_total", "c2025c2_nuevos", "c2025c2_mantienen"],
         ),
         DefinicionCuadro(
             "ganadero_cuadro5_historico", gan, "Cuadro 5", 7,
             ganadero_historico.generar_cuadro5()[1],
             {"c2025c1_total": ["c2025c1_nuevos", "c2025c1_mantienen"], "c2025c2_total": ["c2025c2_nuevos", "c2025c2_mantienen"]},
+            columnas_sin_vertical=["c2025c1_total", "c2025c1_nuevos", "c2025c1_mantienen", "c2025c2_total", "c2025c2_nuevos", "c2025c2_mantienen"],
         ),
         DefinicionCuadro(
+            # Lógica de dedup geográfico del equipo temático (2026-10-27,
+            # ver `cuadros/ganadero.py`) - TODAS las columnas cuentan
+            # ganaderos, se eximen todas de la vertical con `["*"]`.
             "ganadero_cuadro3_sexo", gan, "Cuadro 3", 8,
             ["total_ganaderos", "natural_total", "mujeres", "hombres", "juridica"],
             {"natural_total": ["mujeres", "hombres"], "total_ganaderos": ["natural_total", "juridica"]},
+            columnas_sin_vertical=["*"],
         ),
         DefinicionCuadro(
             "ganadero_cuadro3_sexo_c2", gan, "Cuadro 3", 8,
             ["total_ganaderos", "natural_total", "mujeres", "hombres", "juridica"],
             {"natural_total": ["mujeres", "hombres"], "total_ganaderos": ["natural_total", "juridica"]},
-            columna_inicio=m.COLUMNA_SEGUNDO_CICLO_GAN_C3,
+            columna_inicio=m.COLUMNA_SEGUNDO_CICLO_GAN_C3, columnas_sin_vertical=["*"],
         ),
         DefinicionCuadro(
             "ganadero_cuadro6_delitos", gan, "Cuadro 6", 7,
             ["total_ganaderos"] + ganadero._DELITOS + ["ninguno"],
+            columnas_sin_vertical=["*"],
         ),
         DefinicionCuadro(
             "ganadero_cuadro6_delitos_c2", gan, "Cuadro 6", 7,
             ["total_ganaderos"] + ganadero._DELITOS + ["ninguno"],
-            columna_inicio=m.COLUMNA_SEGUNDO_CICLO_GAN_C6,
+            columna_inicio=m.COLUMNA_SEGUNDO_CICLO_GAN_C6, columnas_sin_vertical=["*"],
         ),
         DefinicionCuadro(
             # Ganaderos por sexo/persona jurídica x edad - solo Ciclo 1
@@ -512,90 +545,94 @@ def _definiciones() -> list[DefinicionCuadro]:
             # "total_ganaderos" (E) suma exacto los 3 bloques de género
             # (corregido 2026-09-25, igual que Cuadro 3).
             "ganadero_cuadro7_edad", gan, "Cuadro 7", 11,
-            *_definicion_cuadro7_ganadero(),
+            *_definicion_cuadro7_ganadero(), columnas_sin_vertical=["*"],
         ),
         DefinicionCuadro(
             "ganadero_cuadro8_tenencia", gan, "Cuadro 8", 8,
-            *_definicion_cuadro8_ganadero(),
+            *_definicion_cuadro8_ganadero(), columnas_sin_vertical=["*"],
         ),
         DefinicionCuadro(
             "ganadero_cuadro8_tenencia_c2", gan, "Cuadro 8", 8,
             *_definicion_cuadro8_ganadero(),
-            columna_inicio=m.COLUMNA_SEGUNDO_CICLO_GAN_C8,
+            columna_inicio=m.COLUMNA_SEGUNDO_CICLO_GAN_C8, columnas_sin_vertical=["*"],
         ),
         DefinicionCuadro(
             "ganadero_cuadro9_comparte_lote", gan, "Cuadro 9", 8,
-            *_definicion_cuadro9_ganadero(),
+            *_definicion_cuadro9_ganadero(), columnas_sin_vertical=["*"],
         ),
         DefinicionCuadro(
             "ganadero_cuadro9_comparte_lote_c2", gan, "Cuadro 9", 8,
             *_definicion_cuadro9_ganadero(),
-            columna_inicio=m.COLUMNA_SEGUNDO_CICLO_GAN_C9,
+            columna_inicio=m.COLUMNA_SEGUNDO_CICLO_GAN_C9, columnas_sin_vertical=["*"],
         ),
         DefinicionCuadro(
             "ganadero_cuadro10_lugar_residencia", gan, "Cuadro 10", 8,
-            *_definicion_cuadro10_ganadero(),
+            *_definicion_cuadro10_ganadero(), columnas_sin_vertical=["*"],
         ),
         DefinicionCuadro(
             "ganadero_cuadro10_lugar_residencia_c2", gan, "Cuadro 10", 8,
             *_definicion_cuadro10_ganadero(),
-            columna_inicio=m.COLUMNA_SEGUNDO_CICLO_GAN_C10,
+            columna_inicio=m.COLUMNA_SEGUNDO_CICLO_GAN_C10, columnas_sin_vertical=["*"],
         ),
         DefinicionCuadro(
             # Misma estructura value_cols/columnas_totales que Cuadro 9 (SI/NO
             # x género) - solo cambia la columna cruda de origen, que no
             # afecta la geometría de la hoja que se valida acá.
             "ganadero_cuadro11_atendio_encuesta", gan, "Cuadro 11", 8,
-            *_definicion_cuadro9_ganadero(),
+            *_definicion_cuadro9_ganadero(), columnas_sin_vertical=["*"],
         ),
         DefinicionCuadro(
             "ganadero_cuadro11_atendio_encuesta_c2", gan, "Cuadro 11", 8,
             *_definicion_cuadro9_ganadero(),
-            columna_inicio=m.COLUMNA_SEGUNDO_CICLO_GAN_C11,
+            columna_inicio=m.COLUMNA_SEGUNDO_CICLO_GAN_C11, columnas_sin_vertical=["*"],
         ),
         DefinicionCuadro(
             "ganadero_cuadro12_sensor_epidemiologico", gan, "Cuadro 12", 8,
             ["total_ganaderos", "si", "no", "no_sabe"],
             {"total_ganaderos": ["si", "no", "no_sabe"]},
+            columnas_sin_vertical=["*"],
         ),
         DefinicionCuadro(
             "ganadero_cuadro12_sensor_epidemiologico_c2", gan, "Cuadro 12", 8,
             ["total_ganaderos", "si", "no", "no_sabe"],
             {"total_ganaderos": ["si", "no", "no_sabe"]},
-            columna_inicio=m.COLUMNA_SEGUNDO_CICLO_GAN_C12,
+            columna_inicio=m.COLUMNA_SEGUNDO_CICLO_GAN_C12, columnas_sin_vertical=["*"],
         ),
         DefinicionCuadro(
             "ganadero_cuadro13_alerta_temprana", gan, "Cuadro 13", 8,
             ["total_ganaderos", "si", "no", "no_sabe"],
             {"total_ganaderos": ["si", "no", "no_sabe"]},
+            columnas_sin_vertical=["*"],
         ),
         DefinicionCuadro(
             "ganadero_cuadro13_alerta_temprana_c2", gan, "Cuadro 13", 8,
             ["total_ganaderos", "si", "no", "no_sabe"],
             {"total_ganaderos": ["si", "no", "no_sabe"]},
-            columna_inicio=m.COLUMNA_SEGUNDO_CICLO_GAN_C13,
+            columna_inicio=m.COLUMNA_SEGUNDO_CICLO_GAN_C13, columnas_sin_vertical=["*"],
         ),
         DefinicionCuadro(
             "ganadero_cuadro14_notificar_ica", gan, "Cuadro 14", 8,
             ["total_ganaderos", "si", "no", "no_sabe"],
             {"total_ganaderos": ["si", "no", "no_sabe"]},
+            columnas_sin_vertical=["*"],
         ),
         DefinicionCuadro(
             "ganadero_cuadro14_notificar_ica_c2", gan, "Cuadro 14", 8,
             ["total_ganaderos", "si", "no", "no_sabe"],
             {"total_ganaderos": ["si", "no", "no_sabe"]},
-            columna_inicio=m.COLUMNA_SEGUNDO_CICLO_GAN_C14,
+            columna_inicio=m.COLUMNA_SEGUNDO_CICLO_GAN_C14, columnas_sin_vertical=["*"],
         ),
         DefinicionCuadro(
             "ganadero_cuadro15_signos_clinicos", gan, "Cuadro 15", 8,
             ["total_ganaderos", "si", "no", "no_sabe"],
             {"total_ganaderos": ["si", "no", "no_sabe"]},
+            columnas_sin_vertical=["*"],
         ),
         DefinicionCuadro(
             "ganadero_cuadro15_signos_clinicos_c2", gan, "Cuadro 15", 8,
             ["total_ganaderos", "si", "no", "no_sabe"],
             {"total_ganaderos": ["si", "no", "no_sabe"]},
-            columna_inicio=m.COLUMNA_SEGUNDO_CICLO_GAN_C15,
+            columna_inicio=m.COLUMNA_SEGUNDO_CICLO_GAN_C15, columnas_sin_vertical=["*"],
         ),
         DefinicionCuadro(
             # Sin bloque C2 (no existe `conformacion`/`intcarrera` en Ciclo 2,
@@ -603,6 +640,7 @@ def _definiciones() -> list[DefinicionCuadro]:
             "ganadero_cuadro16_universidad_area_andina", gan, "Cuadro 16", 7,
             ["total_ganaderos", "conoce_si", "conoce_no", "total_ganaderos2", "interes_si", "interes_no"],
             {"total_ganaderos": ["conoce_si", "conoce_no"], "total_ganaderos2": ["interes_si", "interes_no"]},
+            columnas_sin_vertical=["*"],
         ),
     ]
 
@@ -720,12 +758,19 @@ def validar(d: DefinicionCuadro) -> pd.DataFrame:
         problemas.append({"tipo": "universo", "detalle": f"{len(faltan_dep)} departamentos faltantes: {sorted(faltan_dep)}"})
 
     # --- Vertical: cada depto = suma de sus municipios ---
+    # (se exime `d.columnas_sin_vertical` - ["*"] exime TODAS las value_cols -
+    # ver docstring de `DefinicionCuadro`)
+    if d.columnas_sin_vertical == ["*"]:
+        cols_vertical_idx: list[int] = []
+    else:
+        cols_vertical_idx = [j for j, c in enumerate(d.value_cols) if c not in d.columnas_sin_vertical]
     por_depto: dict[str, list] = {}
     for f in municipios:
         por_depto.setdefault(f[2], []).append(f)
     for f_dep in deptos:
-        suma = [sum(mm[4][j] for mm in por_depto.get(f_dep[2], [])) for j in range(len(d.value_cols))]
-        for j, (a, b) in enumerate(zip(f_dep[4], suma)):
+        suma = {j: sum(mm[4][j] for mm in por_depto.get(f_dep[2], [])) for j in cols_vertical_idx}
+        for j in cols_vertical_idx:
+            a, b = f_dep[4][j], suma[j]
             if a != b:
                 problemas.append({
                     "tipo": "vertical_departamento", "fila_excel": f_dep[0], "columna": d.value_cols[j],
@@ -733,8 +778,9 @@ def validar(d: DefinicionCuadro) -> pd.DataFrame:
                 })
 
     # --- Vertical: nacional = suma de departamentos ---
-    suma_deptos = [sum(f[4][j] for f in deptos) for j in range(len(d.value_cols))]
-    for j, (a, b) in enumerate(zip(nacional[4], suma_deptos)):
+    suma_deptos = {j: sum(f[4][j] for f in deptos) for j in cols_vertical_idx}
+    for j in cols_vertical_idx:
+        a, b = nacional[4][j], suma_deptos[j]
         if a != b:
             problemas.append({
                 "tipo": "vertical_nacional", "fila_excel": nacional[0], "columna": d.value_cols[j],
@@ -788,13 +834,21 @@ def _comparaciones_cruzadas() -> list[ComparacionCruzada]:
         # los 3 libros de forma transitiva (inventario=ganadero,
         # ganadero=predio_ganadero implica inventario=predio_ganadero), más
         # el par directo inventario vs predio_ganadero por claridad.
+        # "total_ganaderos" EXCLUIDO de estas 2 comparaciones (a diferencia de
+        # "total_predios"/"total_predios_ganaderos", que siguen idénticos):
+        # desde la lógica de dedup geográfico del libro del ganadero
+        # (2026-10-27), "total_ganaderos" solo coincide con inventario/
+        # predio-ganadero a nivel NACIONAL (sin cambios ahí) - a nivel
+        # departamento/municipio diverge A PROPÓSITO (ver
+        # `agregador.generar_cuadro_dedup_geografico`). La igualdad nacional
+        # ya quedó verificada manualmente (682.239/644.456 en ambos lados).
         *[
             ComparacionCruzada(
                 f"Cuadro 1: {col} (inventario vs ganadero{sufijo_nombre})",
                 defs[f"inventario_cuadro1{sufijo_def}"], col,
                 defs[f"ganadero_cuadro1{sufijo_def}"], col,
             )
-            for col in ["total_predios", "total_ganaderos", "total_predios_ganaderos"]
+            for col in ["total_predios", "total_predios_ganaderos"]
             for sufijo_nombre, sufijo_def in [(" - C1", ""), (" - C2", "_c2")]
         ],
         *[
@@ -803,7 +857,7 @@ def _comparaciones_cruzadas() -> list[ComparacionCruzada]:
                 defs[f"ganadero_cuadro1{sufijo_def}"], col,
                 defs[f"predio_ganadero_cuadro1{sufijo_def}"], col,
             )
-            for col in ["total_predios", "total_ganaderos", "total_predios_ganaderos"]
+            for col in ["total_predios", "total_predios_ganaderos"]
             for sufijo_nombre, sufijo_def in [(" - C1", ""), (" - C2", "_c2")]
         ],
         *[
@@ -851,6 +905,9 @@ def _comparaciones_cruzadas() -> list[ComparacionCruzada]:
             defs["ganadero_cuadro4_historico"], "c2025c2_total",
             defs["ganadero_cuadro5_historico"], "c2025c2_total",
         ),
+        # "Cuadro 1 vs Cuadro 4/5" RESTAURADAS 2026-10-27 (Cuadro 4/5 ya
+        # convertidos al dedup geográfico, ver
+        # `ganadero_historico._comparar_bloque_dedup`).
         ComparacionCruzada(
             "ganadero: total_ganaderos (Cuadro 1 vs Cuadro 4, 2025-C1)",
             defs["ganadero_cuadro1"], "total_ganaderos",

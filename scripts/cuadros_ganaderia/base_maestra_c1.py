@@ -103,6 +103,37 @@ def construir_base_maestra_c1() -> pd.DataFrame:
     conteo_predios_ganadero = maestra.groupby("IDENT_GANADERO")["predioganid"].transform("count").fillna(1)
     maestra["conteo_predios_ganadero"] = conteo_predios_ganadero
 
+    # `peso_ganadero_municipio`/`peso_ganadero_departamento`: lógica de
+    # negocio definida por el equipo temático 2026-10-27 para los cuadros de
+    # caracterización del ganadero (los 3 libros) - un ganadero con predios
+    # en varios municipios de un mismo departamento cuenta 1 vez en CADA
+    # municipio (no se reparte) y 1 vez en el departamento (repartido entre
+    # sus municipios ahí); si tiene predios en varios departamentos, cuenta 1
+    # vez en CADA departamento. El total NACIONAL queda intacto (sigue
+    # `peso_ganadero`, sin cambios) - la suma de departamentos y el total
+    # nacional YA NO coinciden por construcción cuando un ganadero cruza
+    # departamentos (se cuenta más de una vez en la suma de departamentos,
+    # 1 sola vez a nivel nacional). Ver `agregador.generar_cuadro_dedup_geografico`.
+    #
+    # El reparto es por MUNICIPIO DISTINTO del ganadero, no por predio (si
+    # tiene 2 predios en el MISMO municipio, sigue contando 1 sola vez ahí) -
+    # se marca la primera fila de cada combinación (IDENT_GANADERO,
+    # CODIGO_MUNICIPIO) y se pone peso 0 en las filas repetidas, para poder
+    # seguir sumando por groupby simple (mismo patrón que `peso_ganadero`).
+    # COD_DEPARTAMENTO no viene en `maestra` todavía (se agrega más abajo al
+    # escribir el cuadro, vía `catalogo_territorial`) - acá basta derivarlo
+    # directo de los primeros 2 dígitos de CODIGO_MUNICIPIO (convención
+    # DIVIPOLA estándar, igual que usa `catalogo_territorial`).
+    cod_departamento = maestra["CODIGO_MUNICIPIO"].str[:2]
+    es_primera_fila_municipio = ~maestra.duplicated(subset=["IDENT_GANADERO", "CODIGO_MUNICIPIO"], keep="first")
+    conteo_municipios_ganadero_depto = (
+        maestra.assign(COD_DEPARTAMENTO=cod_departamento)
+        .groupby(["IDENT_GANADERO", "COD_DEPARTAMENTO"])["CODIGO_MUNICIPIO"]
+        .transform("nunique")
+        .fillna(1)
+    )
+    maestra["conteo_municipios_ganadero_depto"] = conteo_municipios_ganadero_depto
+
     factor = pd.read_csv(
         config.RUTA_FACTOR_GANADERO_C1, sep=";", decimal=",", encoding="utf-8-sig", dtype={"CODIGO_MUNICIPIO": str}
     )
@@ -114,6 +145,14 @@ def construir_base_maestra_c1() -> pd.DataFrame:
 
     maestra["peso_ganadero"] = (1.0 / conteo_predios_ganadero) * maestra["cal_cobertura"]
     maestra["peso_predio_ganadero"] = maestra["calruv"] * maestra["cal_cobertura"]
+
+    # Ver nota de `conteo_municipios_ganadero_depto` arriba. `peso_ganadero`
+    # (nacional) NO se toca - solo se agregan estos 2 pesos nuevos.
+    maestra["peso_ganadero_municipio"] = pd.Series(es_primera_fila_municipio.to_numpy(), index=maestra.index).astype(float) * maestra["cal_cobertura"]
+    maestra["peso_ganadero_departamento"] = (
+        pd.Series(es_primera_fila_municipio.to_numpy(), index=maestra.index).astype(float)
+        / conteo_municipios_ganadero_depto.to_numpy()
+    ) * maestra["cal_cobertura"]
 
     # `peso_predio_ganadero` pesa PARES predio-ganadero (predioganid), no
     # predios físicos: si un mismo CODIGO_SIT tiene 2 ganaderos registrados,

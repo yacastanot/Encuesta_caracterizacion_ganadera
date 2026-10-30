@@ -66,21 +66,51 @@ from .. import agregador, base_maestra_c1, base_maestra_c2, catalogo_territorial
 _RUTA_BASE_MAESTRA = {"C1": base_maestra_c1.RUTA_BASE_MAESTRA_C1, "C2": base_maestra_c2.RUTA_BASE_MAESTRA_C2}
 
 
-def generar_cuadro1(ciclo: str = "C1") -> tuple[pd.DataFrame, list[str]]:
+def generar_cuadro1(ciclo: str = "C1", dedup_ganaderos: bool = False) -> tuple[pd.DataFrame, list[str]]:
     """Cuadro 1: Total predios / Total ganaderos / Total predios ganaderos.
     `ciclo="C1"` llena E-G, `ciclo="C2"` llena H-J (columnas "nuevos" K-N
-    pendientes, ver docstring del módulo)."""
+    pendientes, ver docstring del módulo).
+
+    `dedup_ganaderos=False` (default, usado por inventario y
+    predio-ganadero): "Total ganaderos" sigue la metodología original
+    (`peso_ganadero`), vertical-consistente (departamento = suma de sus
+    municipios, nacional = suma de departamentos).
+
+    `dedup_ganaderos=True` (usado SOLO por el libro del ganadero, ver
+    `_paso_cuadro1_ganadero_libro` en `main.py`): "Total ganaderos" usa
+    `agregador.generar_cuadro_dedup_geografico` (lógica de negocio del
+    equipo temático, 2026-10-27) - un ganadero cuenta 1 vez en CADA
+    municipio/departamento donde tiene predio; el nacional queda intacto
+    (igual al caso `False`), pero departamento ya no es la suma de sus
+    municipios ni nacional la suma de los departamentos (a propósito, ver
+    docstring de `generar_cuadro_dedup_geografico`). Por decisión explícita
+    del usuario (2026-10-27), inventario/predio-ganadero NO adoptan esto -
+    siguen con la cifra original, vertical-consistente."""
     maestra = pd.read_parquet(_RUTA_BASE_MAESTRA[ciclo])
 
-    agg = maestra.groupby("CODIGO_MUNICIPIO", as_index=False).agg(
+    agg_predios = maestra.groupby("CODIGO_MUNICIPIO", as_index=False).agg(
         total_predios=("peso_predio_fisico", "sum"),
-        total_ganaderos=("peso_ganadero", "sum"),
         total_predios_ganaderos=("peso_predio_ganadero", "sum"),
     )
+    tabla_predios = agregador.generar_cuadro(agg_predios, ["total_predios", "total_predios_ganaderos"])
+
+    if dedup_ganaderos:
+        agg_gan_nacional = maestra.groupby("CODIGO_MUNICIPIO", as_index=False).agg(total_ganaderos=("peso_ganadero", "sum"))
+        agg_gan_departamento = maestra.groupby("CODIGO_MUNICIPIO", as_index=False).agg(total_ganaderos=("peso_ganadero_departamento", "sum"))
+        agg_gan_municipio = maestra.groupby("CODIGO_MUNICIPIO", as_index=False).agg(total_ganaderos=("peso_ganadero_municipio", "sum"))
+        tabla_ganaderos = agregador.generar_cuadro_dedup_geografico(
+            agg_gan_nacional, agg_gan_departamento, agg_gan_municipio, ["total_ganaderos"]
+        )
+        claves = ["NIVEL", "COD_DEPARTAMENTO", "DEPARTAMENTO", "CODIGO_MUNICIPIO", "MUNICIPIO"]
+        tabla = tabla_predios.merge(tabla_ganaderos[claves + ["total_ganaderos"]], on=claves, how="left")
+    else:
+        agg_gan = maestra.groupby("CODIGO_MUNICIPIO", as_index=False).agg(total_ganaderos=("peso_ganadero", "sum"))
+        tabla_ganaderos = agregador.generar_cuadro(agg_gan, ["total_ganaderos"])
+        claves = ["NIVEL", "COD_DEPARTAMENTO", "DEPARTAMENTO", "CODIGO_MUNICIPIO", "MUNICIPIO"]
+        tabla = tabla_predios.merge(tabla_ganaderos[claves + ["total_ganaderos"]], on=claves, how="left")
 
     value_cols = ["total_predios", "total_ganaderos", "total_predios_ganaderos"]
-    tabla = agregador.generar_cuadro(agg, value_cols)
-    return tabla, value_cols
+    return tabla[claves + value_cols], value_cols
 
 
 def _ids_c1_normalizados() -> tuple[set[str], set[str], set[str]]:

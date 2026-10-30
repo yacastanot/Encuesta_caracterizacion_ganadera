@@ -94,6 +94,20 @@ from .. import agregador, base_maestra_c1, base_maestra_c2, base_maestra_ganader
 from . import comun
 
 _COLS = ["predioganid", "IDENT_GANADERO", "CODIGO_MUNICIPIO", "peso_ganadero"]
+# Pesos de dedup geográfico (equipo temático, 2026-10-27) - SOLO existen en
+# `base_maestra_c1`/`base_maestra_c2` (2025), no en las 4 fotos históricas
+# (2023/2024, ver `base_maestra_ganadero_historico.py`) - se cargan aparte,
+# solo para las etiquetas "2025-C1"/"2025-C2", y se usan únicamente para
+# recalcular "total"/"nuevos"/"mantienen" de los bloques c2025c1/c2025c2 (la
+# identidad actual del ciclo) - "salieron" sigue con el peso simple de la
+# REFERENCIA (puede ser un ciclo histórico sin estos pesos), ver
+# `_comparar_bloque_dedup`.
+_COLS_DEDUP_2025 = ["peso_ganadero_departamento", "peso_ganadero_municipio"]
+_COLUMNAS_PESO = {
+    "nacional": "peso_ganadero",
+    "departamento": "peso_ganadero_departamento",
+    "municipio": "peso_ganadero_municipio",
+}
 
 RUTA_PUBLICADO_2024 = config.BASE_DIR / "01Entrada" / "Cuadros publicados 2024" / "anex-CAG-CaractGanadero-2024.xlsx"
 
@@ -145,9 +159,9 @@ def _bloque_publicado_2024(cuadro: str, prefijo: str) -> pd.DataFrame:
 
 def _cargar(etiqueta: str) -> pd.DataFrame:
     if etiqueta == "2025-C1":
-        df = pd.read_parquet(base_maestra_c1.RUTA_BASE_MAESTRA_C1, columns=_COLS)
+        df = pd.read_parquet(base_maestra_c1.RUTA_BASE_MAESTRA_C1, columns=_COLS + _COLS_DEDUP_2025)
     elif etiqueta == "2025-C2":
-        df = pd.read_parquet(base_maestra_c2.RUTA_BASE_MAESTRA_C2, columns=_COLS)
+        df = pd.read_parquet(base_maestra_c2.RUTA_BASE_MAESTRA_C2, columns=_COLS + _COLS_DEDUP_2025)
     elif etiqueta == "2024-C1":
         df = base_maestra_ganadero_historico.construir_2024(1)
     elif etiqueta == "2024-C2":
@@ -202,6 +216,32 @@ def _comparar_bloque(actual: pd.DataFrame, referencia: pd.DataFrame, prefijo: st
     return agg[["CODIGO_MUNICIPIO"] + cols], cols
 
 
+def _comparar_bloque_dedup(actual: pd.DataFrame, referencia: pd.DataFrame, prefijo: str) -> dict[str, pd.DataFrame]:
+    """Como `_comparar_bloque`, pero para "total"/"nuevos"/"mantienen" bajo
+    la lógica de dedup geográfico del equipo temático (2026-10-27, ver
+    `agregador.generar_cuadro_dedup_geografico`): devuelve 3 tablas
+    agregadas a nivel municipio (una por nivel territorial), usando los 3
+    pesos de ACTUAL (`peso_ganadero`/`peso_ganadero_departamento`/
+    `peso_ganadero_municipio` - solo existen en ciclos 2025, que es siempre
+    lo que `actual` es para los bloques c2025c1/c2025c2, ver `_cols_DEDUP_2025`).
+    "salieron" NO se recalcula acá (usa el peso de REFERENCIA, que puede ser
+    un ciclo histórico sin estos pesos, y no participa en la identidad
+    total=nuevos+mantienen) - se deja con el valor de `_comparar_bloque`."""
+    ids_referencia = set(referencia["IDENT_GANADERO"])
+    es_nuevo = ~actual["IDENT_GANADERO"].isin(ids_referencia)
+
+    aggs = {}
+    cols = [f"{prefijo}_total", f"{prefijo}_nuevos", f"{prefijo}_mantienen"]
+    for nivel, col_peso in _COLUMNAS_PESO.items():
+        total = actual.groupby("CODIGO_MUNICIPIO", as_index=False)[col_peso].sum().rename(columns={col_peso: cols[0]})
+        nuevos = actual[es_nuevo].groupby("CODIGO_MUNICIPIO", as_index=False)[col_peso].sum().rename(columns={col_peso: cols[1]})
+        mantienen = actual[~es_nuevo].groupby("CODIGO_MUNICIPIO", as_index=False)[col_peso].sum().rename(columns={col_peso: cols[2]})
+        df = total.merge(nuevos, on="CODIGO_MUNICIPIO", how="outer").merge(mantienen, on="CODIGO_MUNICIPIO", how="outer")
+        df[cols] = df[cols].fillna(0.0)
+        aggs[nivel] = df
+    return aggs
+
+
 def _armar_cuadro(nombre_cuadro: str, bloques: list[tuple[str, str, str]]) -> tuple[pd.DataFrame, list[str]]:
     """`bloques`: lista de `(prefijo, etiqueta_actual, etiqueta_referencia)`,
     en el orden en que van las columnas en la plantilla (E-H, I-L, M-P, Q-T).
@@ -211,6 +251,7 @@ def _armar_cuadro(nombre_cuadro: str, bloques: list[tuple[str, str, str]]) -> tu
     agg = None
     value_cols: list[str] = []
     columnas_totales: dict[str, list[str]] = {}
+    datos_2025: dict[str, tuple[pd.DataFrame, pd.DataFrame]] = {}
     for prefijo, actual_et, referencia_et in bloques:
         actual = _cargar(actual_et)
         referencia = _cargar(referencia_et)
@@ -224,28 +265,34 @@ def _armar_cuadro(nombre_cuadro: str, bloques: list[tuple[str, str, str]]) -> tu
         # Cuadro 1/3", pero esa razón no aplicaba - ya no se declara así.
         columnas_totales[f"{prefijo}_total"] = [f"{prefijo}_nuevos", f"{prefijo}_mantienen"]
         agg = bloque_df if agg is None else agg.merge(bloque_df, on="CODIGO_MUNICIPIO", how="outer")
+        if prefijo in ("c2025c1", "c2025c2"):
+            datos_2025[prefijo] = (actual, referencia)
     for c in value_cols:
         agg[c] = agg[c].fillna(0.0)
 
     tabla = agregador.generar_cuadro(agg, value_cols, columnas_totales=columnas_totales)
 
-    # Los bloques 2025 (c2025c1/c2025c2) reutilizan el "total_ganaderos" de
-    # Cuadro 1 (no el redondeo independiente de arriba) - corregido
-    # 2026-10-16, a pedido del usuario: Cuadro 4 y Cuadro 5 daban cada uno un
-    # "total" ligeramente distinto de Cuadro 1/3/.../16 (y por eso también
-    # distinto entre sí - ver TRADEOFF ACEPTADO en el docstring del módulo,
-    # ahora superado). Mismo criterio que el resto del libro (ver
-    # `cuadros/ganadero.py`, `_total_ganaderos_cuadro1`): se ajustan
-    # "nuevos"/"mantienen" (las 2 HOJAS reales de esta partición) para que
-    # sumen exacto el total reutilizado - como Cuadro 4 y Cuadro 5 quedan
-    # forzados al MISMO valor externo (Cuadro 1), también coinciden entre sí
-    # automáticamente, sin ningún trade-off.
+    # Los bloques 2025 (c2025c1/c2025c2): "total"/"nuevos"/"mantienen" se
+    # recalculan con el dedup geográfico del equipo temático (2026-10-27,
+    # mismo criterio que el resto del libro - ver `cuadros/ganadero.py`) en
+    # vez del redondeo vertical-consistente de arriba - "salieron" NO
+    # cambia (ver `_comparar_bloque_dedup`). "total" además reutiliza
+    # "total_ganaderos" de Cuadro 1 libro ganadero (ya con dedup), igual que
+    # el resto del libro (corregido 2026-10-16, extendido acá 2026-10-27).
     for prefijo, ciclo in [("c2025c1", "C1"), ("c2025c2", "C2")]:
         if f"{prefijo}_total" not in value_cols:
             continue
-        tabla1, _ = comun.generar_cuadro1(ciclo=ciclo)
+        actual, referencia = datos_2025[prefijo]
+        aggs_dedup = _comparar_bloque_dedup(actual, referencia, prefijo)
+        cols_dedup = [f"{prefijo}_total", f"{prefijo}_nuevos", f"{prefijo}_mantienen"]
+        tabla_dedup = agregador.generar_cuadro_dedup_geografico(
+            aggs_dedup["nacional"], aggs_dedup["departamento"], aggs_dedup["municipio"], cols_dedup
+        )
+        claves = ["NIVEL", "COD_DEPARTAMENTO", "DEPARTAMENTO", "CODIGO_MUNICIPIO", "MUNICIPIO"]
+        tabla = tabla.drop(columns=cols_dedup).merge(tabla_dedup[claves + cols_dedup], on=claves, how="left")
+        tabla1, _ = comun.generar_cuadro1(ciclo=ciclo, dedup_ganaderos=True)
         tabla[f"{prefijo}_total"] = tabla1["total_ganaderos"].reset_index(drop=True)
-        agregador.forzar_suma_exacta(tabla, f"{prefijo}_total", [f"{prefijo}_nuevos", f"{prefijo}_mantienen"])
+        agregador.forzar_suma_exacta_por_nivel(tabla, f"{prefijo}_total", [f"{prefijo}_nuevos", f"{prefijo}_mantienen"])
 
     # Sobrescribe los bloques 2024 con los valores YA PUBLICADOS (ver
     # docstring del módulo) - los bloques 2025 quedan con el cálculo propio.

@@ -153,6 +153,79 @@ def generar_cuadro(
     return resultado.reset_index(drop=True)
 
 
+def generar_cuadro_dedup_geografico(
+    agg_nacional: pd.DataFrame,
+    agg_departamento: pd.DataFrame,
+    agg_municipio: pd.DataFrame,
+    value_cols: list[str],
+    group_extra: list[str] | None = None,
+    catalogo_mun: pd.DataFrame | None = None,
+    catalogo_dep: pd.DataFrame | None = None,
+    columnas_totales: dict[str, list[str]] | None = None,
+) -> pd.DataFrame:
+    """Variante de `generar_cuadro` para columnas que cuentan GANADEROS
+    (personas, que pueden tener predios en más de un municipio/departamento)
+    bajo la lógica de negocio definida por el equipo temático (2026-10-27):
+
+    - Nacional: sin cambios (sigue siendo la cifra ya validada).
+    - Departamento: un ganadero con predios en varios municipios de ESE
+      departamento cuenta 1 sola vez en el departamento (repartido entre
+      sus municipios ahí).
+    - Municipio: un ganadero cuenta 1 vez en CADA municipio donde tiene
+      predio (no se reparte, aunque tenga predios en otros municipios).
+
+    Por diseño, esto rompe las 2 invariantes verticales que garantiza
+    `generar_cuadro` (depto = suma de sus municipios; nacional = suma de
+    departamentos) para estas columnas específicas: un ganadero que cruza
+    varios departamentos se cuenta más de una vez en la suma de
+    departamentos, pero 1 sola vez a nivel nacional. Es el resultado
+    esperado, no un error - ver discusión 2026-10-27.
+
+    `agg_nacional`/`agg_departamento`/`agg_municipio`: 3 tablas YA agregadas
+    a nivel municipio (mismas columnas `CODIGO_MUNICIPIO` + `group_extra` +
+    `value_cols`), cada una construida sumando el peso que corresponde a su
+    nivel (`peso_ganadero`/`peso_ganadero_departamento`/
+    `peso_ganadero_municipio`, ver `base_maestra_c1.py`). Se le aplica
+    `generar_cuadro` a cada una por separado y de cada resultado se toma
+    SOLO la fila del nivel que le corresponde."""
+    t_nac = generar_cuadro(agg_nacional, value_cols, group_extra, catalogo_mun, catalogo_dep, columnas_totales)
+    t_dep = generar_cuadro(agg_departamento, value_cols, group_extra, catalogo_mun, catalogo_dep, columnas_totales)
+    t_mun = generar_cuadro(agg_municipio, value_cols, group_extra, catalogo_mun, catalogo_dep, columnas_totales)
+
+    filas_nac = t_nac[t_nac["NIVEL"] == NIVEL_NACIONAL]
+    filas_dep = t_dep[t_dep["NIVEL"] == NIVEL_DEPARTAMENTO]
+    filas_mun = t_mun[t_mun["NIVEL"] == NIVEL_MUNICIPIO]
+
+    group_extra = list(group_extra or [])
+    depmun = pd.concat([filas_dep, filas_mun], ignore_index=True)
+    depmun["_nivel_rank"] = (depmun["NIVEL"] == NIVEL_MUNICIPIO).astype(int)
+    orden_cols_sort = ["COD_DEPARTAMENTO", "_nivel_rank", "CODIGO_MUNICIPIO"] + group_extra
+    depmun = depmun.sort_values(orden_cols_sort).drop(columns="_nivel_rank")
+
+    resultado = pd.concat([filas_nac, depmun], ignore_index=True)
+    return resultado[list(t_nac.columns)].reset_index(drop=True)
+
+
+def forzar_suma_exacta_por_nivel(tabla: pd.DataFrame, col_total: str, cols_partes: list[str]) -> None:
+    """Como `forzar_suma_exacta`, pero para tablas construidas con
+    `generar_cuadro_dedup_geografico`: ahí Nacional/Departamento/Municipio
+    son 3 agregaciones INDEPENDIENTES (no se espera que depto = suma de sus
+    municipios ni nacional = suma de departamentos, ver docstring de esa
+    función), así que el ajuste de consistencia horizontal
+    (`col_total` = suma de `cols_partes`) se hace POR SEPARADO dentro de
+    cada nivel - nunca derivando un nivel a partir de otro."""
+    for nivel in (NIVEL_NACIONAL, NIVEL_DEPARTAMENTO, NIVEL_MUNICIPIO):
+        es_nivel = tabla["NIVEL"] == nivel
+        sub = tabla.loc[es_nivel, [col_total] + cols_partes]
+        suma = sub[cols_partes].sum(axis=1)
+        idx_max = sub[cols_partes].to_numpy().argmax(axis=1)
+        ajustado = sub[cols_partes].copy()
+        for i, col in enumerate(cols_partes):
+            filtro = idx_max == i
+            ajustado.loc[filtro, col] = sub.loc[filtro, col_total] - (suma[filtro] - sub.loc[filtro, col])
+        tabla.loc[es_nivel, cols_partes] = ajustado
+
+
 def forzar_suma_exacta(tabla: pd.DataFrame, col_total: str, cols_partes: list[str]) -> None:
     """Ajusta IN-PLACE las columnas en `cols_partes` (de una `tabla` que ya
     pasó por `generar_cuadro`) para que su suma sea EXACTA a `tabla[col_total]`

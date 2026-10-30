@@ -178,6 +178,41 @@ def _leer_maestra(ciclo: str) -> pd.DataFrame:
     return pd.read_parquet(_RUTA_BASE_MAESTRA[ciclo])
 
 
+_COLUMNAS_PESO = {
+    "nacional": "peso_ganadero",
+    "departamento": "peso_ganadero_departamento",
+    "municipio": "peso_ganadero_municipio",
+}
+
+
+def _agg_base_triple(maestra: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """Punto de partida (columna `total_ganaderos`) de las 3 agregaciones
+    independientes que pide `agregador.generar_cuadro_dedup_geografico`
+    (lógica de negocio del equipo temático, 2026-10-27: nacional sin
+    cambios, departamento/municipio con dedup geográfico) - ver docstring de
+    esa función."""
+    return {
+        nivel: maestra.groupby("CODIGO_MUNICIPIO", as_index=False).agg(total_ganaderos=(col_peso, "sum"))
+        for nivel, col_peso in _COLUMNAS_PESO.items()
+    }
+
+
+def _merge_categoria_triple(aggs: dict[str, pd.DataFrame], maestra: pd.DataFrame, filtro: pd.Series, nombre_col: str) -> None:
+    """Agrega (IN-PLACE sobre `aggs`) una columna de categoría a los 3
+    niveles, sumando el peso que corresponde a cada uno. Mismo filtro
+    `maestra`/`filtro` en los 3 casos - solo cambia la columna de peso que
+    se suma."""
+    sub = maestra[filtro]
+    for nivel, col_peso in _COLUMNAS_PESO.items():
+        parte = sub.groupby("CODIGO_MUNICIPIO", as_index=False)[col_peso].sum().rename(columns={col_peso: nombre_col})
+        aggs[nivel] = aggs[nivel].merge(parte, on="CODIGO_MUNICIPIO", how="left")
+
+
+def _fillna_triple(aggs: dict[str, pd.DataFrame], cols: list[str]) -> None:
+    for nivel in aggs:
+        aggs[nivel][cols] = aggs[nivel][cols].fillna(0.0)
+
+
 def _total_ganaderos_cuadro1(ciclo: str) -> pd.Series:
     """`total_ganaderos` ya calculado en Cuadro 1 (`comun.generar_cuadro1` -
     mismo `peso_ganadero.sum()` agrupado por municipio) - se reutiliza EXACTO
@@ -200,26 +235,30 @@ def _total_ganaderos_cuadro1(ciclo: str) -> pd.Series:
     return tabla1["total_ganaderos"].reset_index(drop=True)
 
 
+def _total_ganaderos_cuadro1_libro(ciclo: str) -> pd.Series:
+    """Igual que `_total_ganaderos_cuadro1`, pero reutiliza el Cuadro 1
+    ESPECÍFICO del libro del ganadero (`dedup_ganaderos=True` - lógica de
+    negocio del equipo temático, 2026-10-27), no el compartido con
+    inventario/predio-ganadero (ese sigue sin cambios, ver
+    `cuadros/comun.generar_cuadro1`)."""
+    tabla1, _ = comun.generar_cuadro1(ciclo=ciclo, dedup_ganaderos=True)
+    return tabla1["total_ganaderos"].reset_index(drop=True)
+
+
 def generar_cuadro3(ciclo: str = "C1") -> tuple[pd.DataFrame, list[str]]:
     maestra = _leer_maestra(ciclo)
 
-    agg = maestra.groupby("CODIGO_MUNICIPIO", as_index=False).agg(total_ganaderos=("peso_ganadero", "sum"))
+    aggs = _agg_base_triple(maestra)
     for col, genero in [("mujeres", "Mujer"), ("hombres", "Hombre"), ("juridica", config.GENERO_JURIDICA)]:
-        sub = (
-            maestra[maestra["genero"] == genero]
-            .groupby("CODIGO_MUNICIPIO", as_index=False)["peso_ganadero"]
-            .sum()
-            .rename(columns={"peso_ganadero": col})
-        )
-        agg = agg.merge(sub, on="CODIGO_MUNICIPIO", how="left")
-    for col in ("mujeres", "hombres", "juridica"):
-        agg[col] = agg[col].fillna(0.0)
-    agg["natural_total"] = agg["mujeres"] + agg["hombres"]
+        _merge_categoria_triple(aggs, maestra, maestra["genero"] == genero, col)
+    _fillna_triple(aggs, ["mujeres", "hombres", "juridica"])
+    for nivel in aggs:
+        aggs[nivel]["natural_total"] = aggs[nivel]["mujeres"] + aggs[nivel]["hombres"]
 
     value_cols = ["total_ganaderos", "natural_total", "mujeres", "hombres", "juridica"]
     # "total_ganaderos" se reutiliza de Cuadro 1 (no se declara acá).
-    tabla = agregador.generar_cuadro(agg, value_cols)
-    tabla["total_ganaderos"] = _total_ganaderos_cuadro1(ciclo)
+    tabla = agregador.generar_cuadro_dedup_geografico(aggs["nacional"], aggs["departamento"], aggs["municipio"], value_cols)
+    tabla["total_ganaderos"] = _total_ganaderos_cuadro1_libro(ciclo)
     # El ajuste se hace sobre las 3 HOJAS reales (mujeres/hombres/juridica),
     # no sobre "natural_total" directo - corregido 2026-10-16: una versión
     # anterior ajustaba "natural_total" (columna intermedia, ya derivada de
@@ -229,8 +268,10 @@ def generar_cuadro3(ciclo: str = "C1") -> tuple[pd.DataFrame, list[str]]:
     # coincidir con mujeres+hombres en ~300 filas). Ajustando las 3 hojas
     # directo y recalculando "natural_total" DESPUÉS como su suma fresca, se
     # cumplen las 2 identidades a la vez (total_ganaderos=mujeres+hombres+
-    # juridica Y natural_total=mujeres+hombres) sin ningún trade-off.
-    agregador.forzar_suma_exacta(tabla, "total_ganaderos", ["mujeres", "hombres", "juridica"])
+    # juridica Y natural_total=mujeres+hombres) sin ningún trade-off. El
+    # ajuste se hace POR NIVEL (ver `forzar_suma_exacta_por_nivel`): acá
+    # depto/nacional ya NO son la suma de sus municipios (dedup geográfico).
+    agregador.forzar_suma_exacta_por_nivel(tabla, "total_ganaderos", ["mujeres", "hombres", "juridica"])
     tabla["natural_total"] = tabla["mujeres"] + tabla["hombres"]
     return tabla, value_cols
 
@@ -243,22 +284,15 @@ def generar_cuadro6(ciclo: str = "C1") -> tuple[pd.DataFrame, list[str]]:
     # Réplica del WHERE del SAS - ver docstring del módulo.
     maestra = maestra[maestra["orientacionhato"].notna() & (maestra["orientacionhato"].astype(str).str.strip() != "")]
 
-    agg = maestra.groupby("CODIGO_MUNICIPIO", as_index=False).agg(total_ganaderos=("peso_ganadero", "sum"))
+    aggs = _agg_base_triple(maestra)
     for col in _DELITOS + ["ninguno"]:
-        sub = (
-            maestra[maestra[col] == "X"]
-            .groupby("CODIGO_MUNICIPIO", as_index=False)["peso_ganadero"]
-            .sum()
-            .rename(columns={"peso_ganadero": col})
-        )
-        agg = agg.merge(sub, on="CODIGO_MUNICIPIO", how="left")
-    for col in _DELITOS + ["ninguno"]:
-        agg[col] = agg[col].fillna(0.0)
+        _merge_categoria_triple(aggs, maestra, maestra[col] == "X", col)
+    _fillna_triple(aggs, _DELITOS + ["ninguno"])
 
     value_cols = ["total_ganaderos"] + _DELITOS + ["ninguno"]
     # Sin `columnas_totales`: no son categorías mutuamente excluyentes (ver
     # docstring del módulo) - cada columna se redondea de forma independiente.
-    tabla = agregador.generar_cuadro(agg, value_cols)
+    tabla = agregador.generar_cuadro_dedup_geografico(aggs["nacional"], aggs["departamento"], aggs["municipio"], value_cols)
     # "total_ganaderos" se reutiliza de Cuadro 1 (corregido 2026-10-16): el
     # filtro WHERE de arriba (réplica del SAS) excluye predios sin
     # `orientacionhato` reportada - en Ciclo 1 eso no afecta ninguna fila
@@ -268,7 +302,7 @@ def generar_cuadro6(ciclo: str = "C1") -> tuple[pd.DataFrame, list[str]]:
     # para el desglose de delitos (fiel al SAS), pero la columna "Total de
     # ganaderos" debe coincidir con el resto del libro, no con el universo
     # filtrado de este cuadro en particular.
-    tabla["total_ganaderos"] = _total_ganaderos_cuadro1(ciclo)
+    tabla["total_ganaderos"] = _total_ganaderos_cuadro1_libro(ciclo)
     return tabla, value_cols
 
 
@@ -298,26 +332,16 @@ def _filtro_valor(serie: pd.Series, valor: str) -> pd.Series:
     return serie.isin(_VALORES_SI) if valor == "Si" else serie == valor
 
 
-def _suma_por(maestra: pd.DataFrame, filtro: pd.Series, nombre_col: str) -> pd.DataFrame:
-    return (
-        maestra[filtro]
-        .groupby("CODIGO_MUNICIPIO", as_index=False)["peso_ganadero"]
-        .sum()
-        .rename(columns={"peso_ganadero": nombre_col})
-    )
-
-
 def generar_cuadro8(ciclo: str = "C1") -> tuple[pd.DataFrame, list[str]]:
     maestra = _leer_maestra(ciclo)
 
-    agg = maestra.groupby("CODIGO_MUNICIPIO", as_index=False).agg(total_ganaderos=("peso_ganadero", "sum"))
+    aggs = _agg_base_triple(maestra)
 
     # Bloque general (las 6 tenencias, todos los géneros).
     cols_general = [_TENENCIA_SLUG[t] for t in TENENCIA_ORDEN]
     for tenencia in TENENCIA_ORDEN:
         slug = _TENENCIA_SLUG[tenencia]
-        sub = _suma_por(maestra, maestra["PREDIO_CARGO"] == tenencia, slug)
-        agg = agg.merge(sub, on="CODIGO_MUNICIPIO", how="left")
+        _merge_categoria_triple(aggs, maestra, maestra["PREDIO_CARGO"] == tenencia, slug)
 
     # 3 bloques por género/persona jurídica x tenencia.
     columnas_totales: dict[str, list[str]] = {}
@@ -325,23 +349,22 @@ def generar_cuadro8(ciclo: str = "C1") -> tuple[pd.DataFrame, list[str]]:
         subset = maestra[maestra["genero"] == genero]
         cols_bloque = [f"{prefijo}_{_TENENCIA_SLUG[t]}" for t in TENENCIA_ORDEN]
         for tenencia, col in zip(TENENCIA_ORDEN, cols_bloque):
-            sub = _suma_por(subset, subset["PREDIO_CARGO"] == tenencia, col)
-            agg = agg.merge(sub, on="CODIGO_MUNICIPIO", how="left")
-        agg[f"{prefijo}_total"] = agg[cols_bloque].sum(axis=1)
+            _merge_categoria_triple(aggs, subset, subset["PREDIO_CARGO"] == tenencia, col)
+        for nivel in aggs:
+            aggs[nivel][f"{prefijo}_total"] = aggs[nivel][cols_bloque].sum(axis=1)
         columnas_totales[f"{prefijo}_total"] = cols_bloque
 
     columnas_nuevas = (
         cols_general
         + [c for prefijo, _ in _GENERO_PREFIJO for c in ([f"{prefijo}_total"] + [f"{prefijo}_{_TENENCIA_SLUG[t]}" for t in TENENCIA_ORDEN])]
     )
-    for c in columnas_nuevas:
-        agg[c] = agg[c].fillna(0.0)
+    _fillna_triple(aggs, columnas_nuevas)
 
     # Consistencia horizontal (ver docstring del módulo): cada tenencia
     # "general" = suma de esa misma tenencia en los 3 bloques de género.
     # "total_ganaderos" se reutiliza de Cuadro 1 (no se declara acá) - se
     # ajusta DESPUÉS para que los 3 "_total" de género sumen exacto ese
-    # total, ver `_total_ganaderos_cuadro1`.
+    # total, ver `_total_ganaderos_cuadro1_libro`.
     for tenencia in TENENCIA_ORDEN:
         slug = _TENENCIA_SLUG[tenencia]
         columnas_totales[slug] = [f"{p}_{slug}" for p, _ in _GENERO_PREFIJO]
@@ -352,8 +375,10 @@ def generar_cuadro8(ciclo: str = "C1") -> tuple[pd.DataFrame, list[str]]:
         + [f"m_total"] + [f"m_{_TENENCIA_SLUG[t]}" for t in TENENCIA_ORDEN]
         + [f"j_total"] + [f"j_{_TENENCIA_SLUG[t]}" for t in TENENCIA_ORDEN]
     )
-    tabla = agregador.generar_cuadro(agg, value_cols, columnas_totales=columnas_totales)
-    tabla["total_ganaderos"] = _total_ganaderos_cuadro1(ciclo)
+    tabla = agregador.generar_cuadro_dedup_geografico(
+        aggs["nacional"], aggs["departamento"], aggs["municipio"], value_cols, columnas_totales=columnas_totales
+    )
+    tabla["total_ganaderos"] = _total_ganaderos_cuadro1_libro(ciclo)
     # El ajuste se hace sobre las 18 HOJAS reales (género x tenencia), no
     # sobre "h_total"/"m_total"/"j_total" directo - corregido 2026-10-16
     # (mismo tipo de bug que Cuadro 3, ver esa función): ajustar los "_total"
@@ -362,9 +387,9 @@ def generar_cuadro8(ciclo: str = "C1") -> tuple[pd.DataFrame, list[str]]:
     # m_propio+j_propio), detectado por el validador. Ajustando las 18
     # hojas y recalculando AMBOS márgenes DESPUÉS como sumas frescas, las 3
     # identidades (total_ganaderos, "_total" de género, tenencia general) se
-    # cumplen a la vez.
+    # cumplen a la vez. Ajuste POR NIVEL (ver `forzar_suma_exacta_por_nivel`).
     cols_todas = [f"{p}_{_TENENCIA_SLUG[t]}" for p, _ in _GENERO_PREFIJO for t in TENENCIA_ORDEN]
-    agregador.forzar_suma_exacta(tabla, "total_ganaderos", cols_todas)
+    agregador.forzar_suma_exacta_por_nivel(tabla, "total_ganaderos", cols_todas)
     for p, _ in _GENERO_PREFIJO:
         tabla[f"{p}_total"] = tabla[[f"{p}_{_TENENCIA_SLUG[t]}" for t in TENENCIA_ORDEN]].sum(axis=1)
     for tenencia in TENENCIA_ORDEN:
@@ -379,12 +404,11 @@ def _generar_cuadro_si_no_por_genero(columna_raw: str, ciclo: str = "C1") -> tup
     sin columna "Total" propia por bloque (SI+NO ya es el total)."""
     maestra = _leer_maestra(ciclo)
 
-    agg = maestra.groupby("CODIGO_MUNICIPIO", as_index=False).agg(total_ganaderos=("peso_ganadero", "sum"))
+    aggs = _agg_base_triple(maestra)
 
     # Bloque general (SI/NO, todos los géneros).
     for valor, slug in [("Si", "general_si"), ("No", "general_no")]:
-        sub = _suma_por(maestra, _filtro_valor(maestra[columna_raw], valor), slug)
-        agg = agg.merge(sub, on="CODIGO_MUNICIPIO", how="left")
+        _merge_categoria_triple(aggs, maestra, _filtro_valor(maestra[columna_raw], valor), slug)
 
     # 3 bloques por género/persona jurídica x SI/NO.
     columnas_totales: dict[str, list[str]] = {}
@@ -392,17 +416,15 @@ def _generar_cuadro_si_no_por_genero(columna_raw: str, ciclo: str = "C1") -> tup
         subset = maestra[maestra["genero"] == genero]
         for valor, sufijo in [("Si", "si"), ("No", "no")]:
             col = f"{prefijo}_{sufijo}"
-            sub = _suma_por(subset, _filtro_valor(subset[columna_raw], valor), col)
-            agg = agg.merge(sub, on="CODIGO_MUNICIPIO", how="left")
+            _merge_categoria_triple(aggs, subset, _filtro_valor(subset[columna_raw], valor), col)
 
     columnas_nuevas = ["general_si", "general_no"] + [f"{p}_{s}" for p, _ in _GENERO_PREFIJO for s in ("si", "no")]
-    for c in columnas_nuevas:
-        agg[c] = agg[c].fillna(0.0)
+    _fillna_triple(aggs, columnas_nuevas)
 
     # Consistencia horizontal - "general_si"/"general_no" derivados de sus 3
     # bloques de género. "total_ganaderos" se reutiliza de Cuadro 1 (no se
     # declara acá) - se ajusta DESPUÉS para que general_si+general_no sumen
-    # exacto ese total, ver `_total_ganaderos_cuadro1`.
+    # exacto ese total, ver `_total_ganaderos_cuadro1_libro`.
     columnas_totales["general_si"] = [f"{p}_si" for p, _ in _GENERO_PREFIJO]
     columnas_totales["general_no"] = [f"{p}_no" for p, _ in _GENERO_PREFIJO]
 
@@ -410,12 +432,15 @@ def _generar_cuadro_si_no_por_genero(columna_raw: str, ciclo: str = "C1") -> tup
         ["total_ganaderos", "general_si", "general_no"]
         + [f"{p}_{s}" for p, _ in _GENERO_PREFIJO for s in ("si", "no")]
     )
-    tabla = agregador.generar_cuadro(agg, value_cols, columnas_totales=columnas_totales)
-    tabla["total_ganaderos"] = _total_ganaderos_cuadro1(ciclo)
+    tabla = agregador.generar_cuadro_dedup_geografico(
+        aggs["nacional"], aggs["departamento"], aggs["municipio"], value_cols, columnas_totales=columnas_totales
+    )
+    tabla["total_ganaderos"] = _total_ganaderos_cuadro1_libro(ciclo)
     # Ajuste sobre las 6 HOJAS reales (género x sí/no), no sobre "general_si"/
     # "general_no" directo - mismo motivo que Cuadro 3/8 (corregido 2026-10-16).
+    # Ajuste POR NIVEL (ver `forzar_suma_exacta_por_nivel`).
     cols_todas = [f"{p}_{s}" for p, _ in _GENERO_PREFIJO for s in ("si", "no")]
-    agregador.forzar_suma_exacta(tabla, "total_ganaderos", cols_todas)
+    agregador.forzar_suma_exacta_por_nivel(tabla, "total_ganaderos", cols_todas)
     tabla["general_si"] = tabla[[f"{p}_si" for p, _ in _GENERO_PREFIJO]].sum(axis=1)
     tabla["general_no"] = tabla[[f"{p}_no" for p, _ in _GENERO_PREFIJO]].sum(axis=1)
     return tabla, value_cols
@@ -439,13 +464,12 @@ def generar_cuadro10(ciclo: str = "C1") -> tuple[pd.DataFrame, list[str]]:
     # debajo del total real). `.str.strip()` es no-operación segura en C1.
     lugar = maestra["lugarresidencia"].astype(str).str.strip()
 
-    agg = maestra.groupby("CODIGO_MUNICIPIO", as_index=False).agg(total_ganaderos=("peso_ganadero", "sum"))
+    aggs = _agg_base_triple(maestra)
 
     # Bloque general (2 categorías, todos los géneros) - SIN columna "Total"
     # propia (ver docstring del módulo).
     for valor, slug in [("En el predio visitado", "gen_predio"), ("En otro lugar diferente al predio", "gen_otro")]:
-        sub = _suma_por(maestra, lugar == valor, slug)
-        agg = agg.merge(sub, on="CODIGO_MUNICIPIO", how="left")
+        _merge_categoria_triple(aggs, maestra, lugar == valor, slug)
 
     # 3 bloques por género/persona jurídica x lugar - cada uno CON su Total.
     columnas_totales_10: dict[str, list[str]] = {}
@@ -454,16 +478,15 @@ def generar_cuadro10(ciclo: str = "C1") -> tuple[pd.DataFrame, list[str]]:
         subset, lugar_subset = maestra[subset_mask], lugar[subset_mask]
         cols_bloque = [f"{prefijo}_predio", f"{prefijo}_otro"]
         for valor, col in zip(["En el predio visitado", "En otro lugar diferente al predio"], cols_bloque):
-            sub = _suma_por(subset, lugar_subset == valor, col)
-            agg = agg.merge(sub, on="CODIGO_MUNICIPIO", how="left")
-        agg[f"{prefijo}_total"] = agg[cols_bloque].sum(axis=1)
+            _merge_categoria_triple(aggs, subset, lugar_subset == valor, col)
+        for nivel in aggs:
+            aggs[nivel][f"{prefijo}_total"] = aggs[nivel][cols_bloque].sum(axis=1)
         columnas_totales_10[f"{prefijo}_total"] = cols_bloque
 
     columnas_nuevas = ["gen_predio", "gen_otro"] + [
         f"{p}_{s}" for p, _ in _GENERO_PREFIJO for s in ("total", "predio", "otro")
     ]
-    for c in columnas_nuevas:
-        agg[c] = agg[c].fillna(0.0)
+    _fillna_triple(aggs, columnas_nuevas)
 
     # gen_predio/gen_otro derivados de sus 3 bloques de género.
     # "total_ganaderos" se reutiliza de Cuadro 1 (no se declara acá) - se
@@ -475,14 +498,17 @@ def generar_cuadro10(ciclo: str = "C1") -> tuple[pd.DataFrame, list[str]]:
         ["total_ganaderos", "gen_predio", "gen_otro"]
         + [f"{p}_{s}" for p, _ in _GENERO_PREFIJO for s in ("total", "predio", "otro")]
     )
-    tabla = agregador.generar_cuadro(agg, value_cols, columnas_totales=columnas_totales_10)
-    tabla["total_ganaderos"] = _total_ganaderos_cuadro1(ciclo)
+    tabla = agregador.generar_cuadro_dedup_geografico(
+        aggs["nacional"], aggs["departamento"], aggs["municipio"], value_cols, columnas_totales=columnas_totales_10
+    )
+    tabla["total_ganaderos"] = _total_ganaderos_cuadro1_libro(ciclo)
     # Ajuste sobre las 6 HOJAS reales (género x predio/otro), no sobre
     # "gen_predio"/"gen_otro" ni "{p}_total" directo - mismo motivo que
     # Cuadro 3/8/9 (corregido 2026-10-16): se recalculan AMBOS márgenes
-    # (por categoría y por género) frescos después del ajuste.
+    # (por categoría y por género) frescos después del ajuste. Ajuste POR
+    # NIVEL (ver `forzar_suma_exacta_por_nivel`).
     cols_todas = [f"{p}_{s}" for p, _ in _GENERO_PREFIJO for s in ("predio", "otro")]
-    agregador.forzar_suma_exacta(tabla, "total_ganaderos", cols_todas)
+    agregador.forzar_suma_exacta_por_nivel(tabla, "total_ganaderos", cols_todas)
     tabla["gen_predio"] = tabla[[f"{p}_predio" for p, _ in _GENERO_PREFIJO]].sum(axis=1)
     tabla["gen_otro"] = tabla[[f"{p}_otro" for p, _ in _GENERO_PREFIJO]].sum(axis=1)
     for p, _ in _GENERO_PREFIJO:
@@ -500,10 +526,9 @@ def _generar_cuadro_si_no_general(
     respuesta en blanco (ver docstring del módulo y de `generar_cuadro12`)."""
     maestra = _leer_maestra(ciclo)
 
-    agg = maestra.groupby("CODIGO_MUNICIPIO", as_index=False).agg(total_ganaderos=("peso_ganadero", "sum"))
+    aggs = _agg_base_triple(maestra)
     for valor, col in [("Si", "si"), ("No", "no")]:
-        sub = _suma_por(maestra, _filtro_valor(maestra[columna_raw], valor), col)
-        agg = agg.merge(sub, on="CODIGO_MUNICIPIO", how="left")
+        _merge_categoria_triple(aggs, maestra, _filtro_valor(maestra[columna_raw], valor), col)
     # "No sabe/no responde": además de `valores_no_sabe` (lista explícita por
     # cuadro, ver docstring de cada `generar_cuadroN`), se suman acá 2 casos
     # encontrados en Ciclo 2 (verificados, no en Ciclo 1): NaN real (233 filas
@@ -518,18 +543,16 @@ def _generar_cuadro_si_no_general(
         | maestra[columna_raw].isna()
         | (maestra[columna_raw].astype(str).str.strip() == "No sabe/no responde")
     )
-    sub = _suma_por(maestra, filtro_no_sabe, "no_sabe")
-    agg = agg.merge(sub, on="CODIGO_MUNICIPIO", how="left")
-    for c in ("si", "no", "no_sabe"):
-        agg[c] = agg[c].fillna(0.0)
+    _merge_categoria_triple(aggs, maestra, filtro_no_sabe, "no_sabe")
+    _fillna_triple(aggs, ["si", "no", "no_sabe"])
 
     value_cols = ["total_ganaderos", "si", "no", "no_sabe"]
     # "total_ganaderos" se reutiliza de Cuadro 1 (no se declara
     # `columnas_totales`) - se ajusta DESPUÉS para que si+no+no_sabe sumen
-    # exacto ese total, ver `_total_ganaderos_cuadro1`.
-    tabla = agregador.generar_cuadro(agg, value_cols)
-    tabla["total_ganaderos"] = _total_ganaderos_cuadro1(ciclo)
-    agregador.forzar_suma_exacta(tabla, "total_ganaderos", ["si", "no", "no_sabe"])
+    # exacto ese total, ver `_total_ganaderos_cuadro1_libro`.
+    tabla = agregador.generar_cuadro_dedup_geografico(aggs["nacional"], aggs["departamento"], aggs["municipio"], value_cols)
+    tabla["total_ganaderos"] = _total_ganaderos_cuadro1_libro(ciclo)
+    agregador.forzar_suma_exacta_por_nivel(tabla, "total_ganaderos", ["si", "no", "no_sabe"])
     return tabla, value_cols
 
 
@@ -563,8 +586,9 @@ def generar_cuadro16() -> tuple[pd.DataFrame, list[str]]:
     # por error.
     maestra = _leer_maestra("C1")
 
-    agg = maestra.groupby("CODIGO_MUNICIPIO", as_index=False).agg(total_ganaderos=("peso_ganadero", "sum"))
-    agg["total_ganaderos2"] = agg["total_ganaderos"]  # mismo total, repetido para el 2do bloque (ver docstring)
+    aggs = _agg_base_triple(maestra)
+    for nivel in aggs:
+        aggs[nivel]["total_ganaderos2"] = aggs[nivel]["total_ganaderos"]  # mismo total, repetido para el 2do bloque (ver docstring)
 
     columnas_totales: dict[str, list[str]] = {}
     bloques = [("conoce", "conformacion", "total_ganaderos"), ("interes", "intcarrera", "total_ganaderos2")]
@@ -576,23 +600,21 @@ def generar_cuadro16() -> tuple[pd.DataFrame, list[str]]:
         # queda como "S" sola, NO como la "Sí" Unicode normal - verificado
         # byte por byte antes de escribir esto (sin este ajuste, ~3.300
         # respuestas afirmativas de ~730.000 desaparecían silenciosamente).
-        sub_si = _suma_por(maestra, maestra[columna_raw].isin(["Si", "S"]), col_si)
-        sub_no = _suma_por(maestra, maestra[columna_raw] == "No", col_no)
-        agg = agg.merge(sub_si, on="CODIGO_MUNICIPIO", how="left").merge(sub_no, on="CODIGO_MUNICIPIO", how="left")
-        agg[col_si] = agg[col_si].fillna(0.0)
-        agg[col_no] = agg[col_no].fillna(0.0)
+        _merge_categoria_triple(aggs, maestra, maestra[columna_raw].isin(["Si", "S"]), col_si)
+        _merge_categoria_triple(aggs, maestra, maestra[columna_raw] == "No", col_no)
+        _fillna_triple(aggs, [col_si, col_no])
         columnas_totales[col_total] = [col_si, col_no]
 
     value_cols = ["total_ganaderos", "conoce_si", "conoce_no", "total_ganaderos2", "interes_si", "interes_no"]
     # "total_ganaderos"/"total_ganaderos2" se reutilizan de Cuadro 1 (mismo
     # valor repetido en los 2 bloques, no se declaran `columnas_totales`) -
     # se ajustan DESPUÉS para que cada par si/no sume exacto ese total.
-    tabla = agregador.generar_cuadro(agg, value_cols)
-    total_c1 = _total_ganaderos_cuadro1("C1")
+    tabla = agregador.generar_cuadro_dedup_geografico(aggs["nacional"], aggs["departamento"], aggs["municipio"], value_cols)
+    total_c1 = _total_ganaderos_cuadro1_libro("C1")
     tabla["total_ganaderos"] = total_c1
     tabla["total_ganaderos2"] = total_c1
-    agregador.forzar_suma_exacta(tabla, "total_ganaderos", ["conoce_si", "conoce_no"])
-    agregador.forzar_suma_exacta(tabla, "total_ganaderos2", ["interes_si", "interes_no"])
+    agregador.forzar_suma_exacta_por_nivel(tabla, "total_ganaderos", ["conoce_si", "conoce_no"])
+    agregador.forzar_suma_exacta_por_nivel(tabla, "total_ganaderos2", ["interes_si", "interes_no"])
     return tabla, value_cols
 
 
@@ -629,7 +651,7 @@ def generar_cuadro7() -> tuple[pd.DataFrame, list[str]]:
     # `ciclo`, a propósito (mismo criterio que Cuadro 16).
     maestra = _leer_maestra("C1")
 
-    agg = maestra.groupby("CODIGO_MUNICIPIO", as_index=False).agg(total_ganaderos=("peso_ganadero", "sum"))
+    aggs = _agg_base_triple(maestra)
 
     columnas_totales: dict[str, list[str]] = {}
     value_cols = ["total_ganaderos"]
@@ -638,24 +660,27 @@ def generar_cuadro7() -> tuple[pd.DataFrame, list[str]]:
         col_total_bloque = f"{prefijo}_total"
         cols_rango = [f"{prefijo}_{_RANGO_EDAD_SLUG[r]}" for r in RANGOS_EDAD_ORDEN]
         for rango, col in zip(RANGOS_EDAD_ORDEN, cols_rango):
-            sub = _suma_por(subset, subset["edadganadero"] == rango, col)
-            agg = agg.merge(sub, on="CODIGO_MUNICIPIO", how="left")
-        agg[cols_rango] = agg[cols_rango].fillna(0.0)
-        agg[col_total_bloque] = agg[cols_rango].sum(axis=1)
+            _merge_categoria_triple(aggs, subset, subset["edadganadero"] == rango, col)
+        _fillna_triple(aggs, cols_rango)
+        for nivel in aggs:
+            aggs[nivel][col_total_bloque] = aggs[nivel][cols_rango].sum(axis=1)
         columnas_totales[col_total_bloque] = cols_rango
         value_cols += [col_total_bloque] + cols_rango
 
     # "total_ganaderos" (columna E) se reutiliza de Cuadro 1 (corregido
     # 2026-10-02 - antes, 2026-09-25, se derivaba como suma de los 3 bloques
     # de género, lo que lo hacía coincidir INTERNAMENTE pero no con Cuadro 1,
-    # ver `_total_ganaderos_cuadro1`).
-    tabla = agregador.generar_cuadro(agg, value_cols, columnas_totales=columnas_totales)
-    tabla["total_ganaderos"] = _total_ganaderos_cuadro1("C1")
+    # ver `_total_ganaderos_cuadro1_libro`).
+    tabla = agregador.generar_cuadro_dedup_geografico(
+        aggs["nacional"], aggs["departamento"], aggs["municipio"], value_cols, columnas_totales=columnas_totales
+    )
+    tabla["total_ganaderos"] = _total_ganaderos_cuadro1_libro("C1")
     # Ajuste sobre las 21 HOJAS reales (género x rango de edad), no sobre
     # "{p}_total" directo - corregido 2026-10-16 (mismo motivo que Cuadro
     # 3/8/9/10): se recalculan los 3 "_total" de género frescos después.
+    # Ajuste POR NIVEL (ver `forzar_suma_exacta_por_nivel`).
     cols_todas = [f"{p}_{_RANGO_EDAD_SLUG[r]}" for p, _ in _GENERO_PREFIJO_CUADRO7 for r in RANGOS_EDAD_ORDEN]
-    agregador.forzar_suma_exacta(tabla, "total_ganaderos", cols_todas)
+    agregador.forzar_suma_exacta_por_nivel(tabla, "total_ganaderos", cols_todas)
     for p, _ in _GENERO_PREFIJO_CUADRO7:
         cols_r = [f"{p}_{_RANGO_EDAD_SLUG[r]}" for r in RANGOS_EDAD_ORDEN]
         tabla[f"{p}_total"] = tabla[cols_r].sum(axis=1)

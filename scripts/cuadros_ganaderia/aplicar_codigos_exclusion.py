@@ -45,12 +45,29 @@ COL_C_COD_MUNICIPIO = 3
 #    se usa el criterio de exclusión de Ciclo 2 (si el municipio no tiene
 #    datos confiables de C2, tampoco los tiene para "nuevos").
 #  - "cuadro4_ganadero"/"cuadro5_ganadero" (histórico 2023-2025, ver
-#    `cuadros/ganadero_historico.py`): cada bloque compara un par de ciclos
-#    DISTINTO (ej. 2024-C1 vs 2023-C2) que esta planilla de exclusión no
-#    cubre (solo cubre 2025-C1/C2) - se EXCLUYEN de este parche, quedan
-#    pendientes de un tratamiento propio si hace falta.
+#    `cuadros/ganadero_historico.py`): un solo paso = 4 bloques (cada uno
+#    compara un par de ciclos DISTINTO, ej. 2024-C1 vs 2023-C2), así que el
+#    criterio genérico de `_bloques_por_libro` (1 paso = 1 bloque,
+#    `_ciclo_por_encabezado` se queda con el primer encabezado que encuentra)
+#    no sirve acá - se EXCLUYEN de ese criterio genérico. Los 2 bloques cuyo
+#    ciclo "actual" es 2025 (que SÍ están cubiertos por la planilla de
+#    exclusión) se tratan aparte en `BLOQUES_HISTORICO_2025` (columnas fijas,
+#    2026-11-10 a pedido del usuario); los otros 2 bloques (actual=2024)
+#    quedan sin tratamiento, la planilla de exclusión no los cubre.
 PASOS_EXCLUIR = {"cuadro4_ganadero", "cuadro5_ganadero"}
 PASOS_CICLO_FORZADO = {"cuadro1_ganadero_nuevos": "C2"}
+
+# (hoja, fila_nacional, columna_inicio, columna_fin, ciclo) de los bloques
+# "actual = ciclo 2025" de Cuadro 4/5 (histórico) - ver comentario arriba.
+# Columnas confirmadas leyendo el encabezado real de cada hoja:
+#  Cuadro 4: 5-8=2024-C1, 9-12=2024-C2, 13-16=2025-C1, 17-20=2025-C2.
+#  Cuadro 5: 5-8=2024-C1, 9-12=2025-C1, 13-16=2024-C2, 17-20=2025-C2.
+BLOQUES_HISTORICO_2025 = [
+    ("Cuadro 4", 7, 13, 16, "C1"),
+    ("Cuadro 4", 7, 17, 20, "C2"),
+    ("Cuadro 5", 7, 9, 12, "C1"),
+    ("Cuadro 5", 7, 17, 20, "C2"),
+]
 
 # Cuadro 12 de predio-ganadero: el usuario ajustó manualmente la fila
 # "Total Nacional" de 12 a 9 en el archivo ya generado (agregó una columna
@@ -150,6 +167,8 @@ def _bloques_por_libro(nombre_libro: str, wb_referencia) -> list[tuple[str, int,
             raise ValueError(f"No se pudo determinar el ciclo de {paso!r} ({hoja!r}, cols {columna_inicio}-{columna_fin})")
         bloques.append((hoja, fila_nacional, columna_inicio, columna_fin, ciclo))
         vistos.add(paso)
+    if nombre_libro == "ganadero":
+        bloques.extend(BLOQUES_HISTORICO_2025)
     return bloques
 
 

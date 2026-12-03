@@ -453,7 +453,6 @@ def generar_cuadro6() -> tuple[pd.DataFrame, list[str]]:
     )
 
     value_cols = ["total_predios_ganaderos"]
-    columnas_totales: dict[str, list[str]] = {}
     for sistema in SISTEMAS_PRODUCTIVOS_ORDEN:
         slug = _SISTEMA_SLUG[sistema]
         subset = maestra[maestra["sistemaproductivo"] == sistema]
@@ -475,27 +474,33 @@ def generar_cuadro6() -> tuple[pd.DataFrame, list[str]]:
         col_natural = f"{slug}_natural"
         col_total = f"{slug}_total"
         agg[col_natural] = agg[col_h] + agg[col_m]
-        agg[col_total] = agg[col_natural] + agg[col_j]
+        # Suma directa (no natural + jurídica): idéntica a la de Cuadro 7/8, para
+        # que un empate en ",5" no se redondee distinto por el orden de la suma.
+        directo = subset.groupby("CODIGO_MUNICIPIO")["peso_predio_ganadero"].sum()
+        agg[col_total] = agg["CODIGO_MUNICIPIO"].map(directo).fillna(0.0)
 
         value_cols += [col_total, col_natural, col_h, col_m, col_j]
-        columnas_totales[col_natural] = [col_h, col_m]
-        columnas_totales[col_total] = [col_natural, col_j]
 
-    # "total_predios_ganaderos" independiente (NO en `columnas_totales`,
-    # coincide con Cuadro 1/3/4/5) - los 4 "{sistema}_total" (partición
-    # exhaustiva de `sistemaproductivo`, sin nulos) se ajustan DESPUÉS para
-    # sumar exacto ese total, ver docstring del módulo y de
-    # `agregador.forzar_suma_exacta`. OJO: el sistema que absorbe el residuo
-    # en cada fila queda con su propio "{sistema}_natural"/"_h"/"_m"/"_j" ya
-    # NO exactamente consistente con su "{sistema}_total" ajustado (mismo
-    # tipo de trade-off ya aceptado en "Doble propósito" de Cuadro 4/5 del
-    # libro inventario) - no se puede satisfacer simultáneamente "Total =
-    # suma de los 4 sistemas" Y "cada sistema internamente consistente" con
-    # redondeo entero simple.
-    tabla = agregador.generar_cuadro(agg, value_cols, columnas_totales=columnas_totales)
+    # Margen de sexo/persona jurídica (auxiliar, no se publica acá).
+    cols_genero_total = [f"_{prefijo}_total" for prefijo, _ in _GENERO_PREFIJO]
+    for (prefijo, _), col in zip(_GENERO_PREFIJO, cols_genero_total):
+        agg[col] = agg[[f"{_SISTEMA_SLUG[s]}_{prefijo}" for s in SISTEMAS_PRODUCTIVOS_ORDEN]].sum(axis=1)
+
+    # Corregido 2026-12-03: antes el sistema que absorbía el residuo quedaba
+    # con "total != natural + jurídica". Los 4 "{sistema}_total" suman exacto
+    # "total_predios_ganaderos" (= Cuadro 1) y son los mismos de Cuadro 7/8;
+    # los márgenes de sexo son los de Cuadro 8/9; el cruce se ajusta para
+    # sumar en ambos sentidos (`agregador.forzar_doble_margen`).
+    tabla = agregador.generar_cuadro(agg, value_cols + cols_genero_total)
     cols_sistema_total = [f"{_SISTEMA_SLUG[s]}_total" for s in SISTEMAS_PRODUCTIVOS_ORDEN]
     agregador.forzar_suma_exacta(tabla, "total_predios_ganaderos", cols_sistema_total)
-    return tabla, value_cols
+    agregador.forzar_suma_exacta(tabla, "total_predios_ganaderos", cols_genero_total)
+    celdas = [[f"{_SISTEMA_SLUG[s]}_{p}" for p, _ in _GENERO_PREFIJO] for s in SISTEMAS_PRODUCTIVOS_ORDEN]
+    agregador.forzar_doble_margen(tabla, agg, celdas, cols_sistema_total, cols_genero_total)
+    for sistema in SISTEMAS_PRODUCTIVOS_ORDEN:
+        slug = _SISTEMA_SLUG[sistema]
+        tabla[f"{slug}_natural"] = tabla[f"{slug}_h"] + tabla[f"{slug}_m"]
+    return tabla.drop(columns=cols_genero_total), value_cols
 
 
 def generar_cuadro7() -> tuple[pd.DataFrame, list[str]]:
@@ -559,18 +564,19 @@ def generar_cuadro7() -> tuple[pd.DataFrame, list[str]]:
     # de orientación), y (c) cada "{orientacion}_total" = suma de sus 4
     # columnas de sistema productivo (identidad interna de cada bloque) -
     # `sistemaproductivo` y `orientacionhato` son particiones exhaustivas sin
-    # nulos (ver docstring del módulo), válidas para esto. Igual que en
-    # Cuadro 6, el bloque que absorbe el residuo en cada ajuste puede quedar
-    # con una pequeña inconsistencia interna propia - trade-off ya aceptado.
+    # nulos (ver docstring del módulo), válidas para esto. Corregido
+    # 2026-12-03: además (d) cada "total_{sistema}" = suma de las 6
+    # orientaciones en ese sistema (antes quedaba desviado 1-3 predios por
+    # municipio) - ver `agregador.forzar_doble_margen`.
     tabla = agregador.generar_cuadro(agg, value_cols)
     cols_sistema_total = [f"total_{_SISTEMA_SLUG[s]}" for s in SISTEMAS_PRODUCTIVOS_ORDEN]
     agregador.forzar_suma_exacta(tabla, "total_predios_ganaderos", cols_sistema_total)
     cols_orientacion_total = [f"{_ORIENTACION_SLUG[o]}_total" for o in ORIENTACIONES_ORDEN]
     agregador.forzar_suma_exacta(tabla, "total_predios_ganaderos", cols_orientacion_total)
-    for orientacion in ORIENTACIONES_ORDEN:
-        oslug = _ORIENTACION_SLUG[orientacion]
-        cols_bloque = [f"{oslug}_{_SISTEMA_SLUG[s]}" for s in SISTEMAS_PRODUCTIVOS_ORDEN]
-        agregador.forzar_suma_exacta(tabla, f"{oslug}_total", cols_bloque)
+    celdas = [
+        [f"{_ORIENTACION_SLUG[o]}_{_SISTEMA_SLUG[s]}" for s in SISTEMAS_PRODUCTIVOS_ORDEN] for o in ORIENTACIONES_ORDEN
+    ]
+    agregador.forzar_doble_margen(tabla, agg, celdas, cols_orientacion_total, cols_sistema_total)
     return tabla, value_cols
 
 
@@ -633,16 +639,19 @@ def generar_cuadro8() -> tuple[pd.DataFrame, list[str]]:
     # `agregador.forzar_suma_exacta`): "total_predios_ganaderos" y los 3
     # "{genero}_total" quedan independientes, ajustados después para que
     # las sumas (margen de sistema, margen de género, y cada bloque de
-    # género internamente) coincidan exacto.
+    # género internamente) coincidan exacto. Corregido 2026-12-03: cada
+    # "total_{sistema}" también = suma de sexos/jurídica, con el mismo ajuste
+    # (mismos márgenes y mismo orden de celdas) de Cuadro 6, para que ambos
+    # publiquen el mismo cruce.
     tabla = agregador.generar_cuadro(agg, value_cols)
     cols_sistema_total = [f"total_{_SISTEMA_SLUG[s]}" for s in SISTEMAS_PRODUCTIVOS_ORDEN]
     agregador.forzar_suma_exacta(tabla, "total_predios_ganaderos", cols_sistema_total)
     cols_genero_total = [f"{_GENERO_BLOQUE_SLUG[g]}_total" for g in _GENERO_BLOQUE_ORDEN]
     agregador.forzar_suma_exacta(tabla, "total_predios_ganaderos", cols_genero_total)
-    for genero in _GENERO_BLOQUE_ORDEN:
-        gslug = _GENERO_BLOQUE_SLUG[genero]
-        cols_bloque = [f"{gslug}_{_SISTEMA_SLUG[s]}" for s in SISTEMAS_PRODUCTIVOS_ORDEN]
-        agregador.forzar_suma_exacta(tabla, f"{gslug}_total", cols_bloque)
+    celdas = [
+        [f"{_GENERO_BLOQUE_SLUG[g]}_{_SISTEMA_SLUG[s]}" for g in _GENERO_BLOQUE_ORDEN] for s in SISTEMAS_PRODUCTIVOS_ORDEN
+    ]
+    agregador.forzar_doble_margen(tabla, agg, celdas, cols_sistema_total, cols_genero_total)
     return tabla, value_cols
 
 

@@ -91,15 +91,6 @@ def _preparar(especie: str, incluir_orientacion: bool = False, ciclo: str = "C1"
     out["total_total"] = out["macho_total"] + out["hembra_total"]
 
     if incluir_orientacion:
-        # Versión "gruesa" de hembra (colapsa 3-5a/+5a en "Mayor de 3 años") para
-        # que los 3 grupos de sexo (Total/Machos/Hembras) del Cuadro 4/5 usen el
-        # mismo esquema de 6 tramos etarios (así lo define la plantilla real).
-        for c in COLUMNAS_TOTAL:
-            if c == "may_3_ani":
-                out["hembra_coarse_may_3_ani"] = out["hembra_3_5_ani"] + out["hembra_may_5_ani"]
-            else:
-                out[f"hembra_coarse_{c}"] = out[f"hembra_{c}"]
-        out["hembra_coarse_total"] = out["hembra_total"]
         out["orientacionhato"] = df["orientacionhato"]
 
     return out
@@ -298,7 +289,7 @@ _ORIENTACION_SLUG = {
 _BLOQUE_SEXO = [
     ("total", COLUMNAS_TOTAL),
     ("macho", COLUMNAS_MACHO),
-    ("hembra_coarse", COLUMNAS_TOTAL),
+    ("hembra", COLUMNAS_HEMBRA),
 ]
 
 
@@ -310,25 +301,10 @@ def _columnas_bloque_sexo(prefijo: str) -> list[str]:
     return cols
 
 
-def _columnas_totales_bloque_sexo() -> dict[str, list[str]]:
-    """Consistencia horizontal para `cols_sexo` (total_*/macho_*/hembra_coarse_*,
-    ver `agregador.generar_cuadro`) - `hembra_coarse` ya viene con los mismos
-    6 tramos de `COLUMNAS_TOTAL` (sin el split 3-5a/+5a que sí tiene
-    `_columnas_totales`), así que acá no hace falta ningún caso especial."""
-    mapa = {
-        "macho_total": [f"macho_{c}" for c in COLUMNAS_MACHO],
-        "hembra_coarse_total": [f"hembra_coarse_{c}" for c in COLUMNAS_TOTAL],
-        "total_total": ["macho_total", "hembra_coarse_total"],
-    }
-    for c in COLUMNAS_TOTAL:
-        mapa[f"total_{c}"] = [f"macho_{c}", f"hembra_coarse_{c}"]
-    return mapa
-
-
 def value_cols_por_orientacion() -> list[str]:
     """Lista ESTÁTICA de columnas de Cuadro 4/5 (`generar_por_orientacion`),
     sin tocar datos - mismo orden con el que se arma `columnas_finales` ahí
-    (bloque "Total" primero, luego un bloque de 21 columnas por cada
+    (bloque "Total" primero, luego un bloque de 22 columnas por cada
     orientación, en `ORIENTACIONES_COLUMNA`). Para uso del validador
     estructural (`validacion_estructura_cuadros.py`), que necesita los
     nombres de columna sin recalcular todo el cuadro."""
@@ -342,24 +318,18 @@ def value_cols_por_orientacion() -> list[str]:
 
 
 def columnas_totales_por_orientacion() -> dict[str, list[str]]:
-    """`columnas_totales` de Cuadro 4/5 para el validador: dentro de cada
-    bloque de orientación, `total_X = macho_X + hembra_coarse_X` (mismo
-    `_columnas_totales_bloque_sexo()` que usa `agregador.generar_cuadro` para
-    cada orientación en `generar_por_orientacion`). El bloque "blk_total__*"
-    NO se declara acá (se reutiliza tal cual de Cuadro 3, no se deriva - ver
-    docstring de `generar_por_orientacion`). "Doble propósito" TAMPOCO se
-    declara: ahí se absorbe a propósito el residuo de redondeo entre el
-    bloque "Total" (fijo, = Cuadro 3) y la suma de las 6 orientaciones (ver
-    docstring de `generar_por_orientacion`) - su `total_X` NO es exactamente
-    `macho_X+hembra_coarse_X` por diseño, así que no se valida ahí."""
+    """`columnas_totales` de Cuadro 4/5 para el validador. Se cumplen TODAS a
+    la vez, en las 6 orientaciones (incluida "Doble propósito"):
+     - dentro de cada orientación, `total_X = macho_X + hembra_X` (mismas
+       relaciones que Cuadro 3, ver `_columnas_totales`);
+     - el bloque "Total inventario bovino" = suma de las 6 orientaciones."""
     mapa: dict[str, list[str]] = {}
-    base = _columnas_totales_bloque_sexo()
     for orientacion in ORIENTACIONES_COLUMNA:
-        if orientacion == "Doble propósito":
-            continue
         slug = _ORIENTACION_SLUG[orientacion]
-        for destino, fuentes in base.items():
+        for destino, fuentes in _columnas_totales().items():
             mapa[f"blk_{slug}__{destino}"] = [f"blk_{slug}__{f}" for f in fuentes]
+    for c in ["total_total"] + [f"total_{t}" for t in COLUMNAS_TOTAL]:
+        mapa[f"blk_total__{c}"] = [f"blk_{_ORIENTACION_SLUG[o]}__{c}" for o in ORIENTACIONES_COLUMNA]
     return mapa
 
 
@@ -370,80 +340,63 @@ def generar_por_orientacion(especie: str = "bovinos", ciclo: str = "C1") -> tupl
     orientación reportada se redistribuyen proporcionalmente (ver
     `redistribucion.py`), igual que en el SAS original.
 
+    Hembras lleva los 7 tramos del RUV ("De 3 hasta 5 años" y "Mayor de 5
+    años" separados, igual que Cuadro 3 y que el libro publicado 2024);
+    machos, 6. Antes (hasta 2026-12-03) se publicaban 6 también en hembras.
+
+    Consistencia (corregido 2026-12-03): el redondeo independiente de las 6
+    orientaciones deja un residuo frente a Cuadro 3. Antes se absorbía en las
+    columnas TOTAL de "Doble propósito" sin tocar sus machos/hembras, lo que
+    dejaba `total != machos + hembras` (1.816 animales en C1, 1.762 en C2) y
+    algunos -1. Ahora se absorbe al nivel más fino (municipio x sexo x
+    tramo), en la orientación más grande de cada caso
+    (`agregador.forzar_suma_exacta`), contra la misma celda de Cuadro 3 - y
+    todos los totales se derivan sumando. Así se cumplen a la vez "Total =
+    Cuadro 3", "Total = suma de orientaciones" y "total = machos + hembras".
+
     Devuelve (tabla, value_cols) donde `tabla` ya viene en formato ancho, una
     fila por Nacional/Departamento/Municipio, lista para `excel_writer`.
     """
     from .. import redistribucion
 
     base = _preparar(especie, incluir_orientacion=True, ciclo=ciclo)
-
-    cols_sexo = _columnas_bloque_sexo("")  # total_*, macho_*, hembra_coarse_*  (21 cols)
-
-    # Bloque "Total inventario bovino" (7 cols, NO se redistribuye por
-    # orientación): se reutiliza DIRECTO la tabla de `generar()` (Cuadro 3),
-    # no se recalcula por separado - antes se recalculaba con su propio
-    # `agregador.generar_cuadro` (mismos datos, pero otra `columnas_totales`
-    # / otro conjunto de columnas "hoja" que se redondean), lo que dejaba un
-    # residuo de ~62 animales contra Cuadro 3 incluso sin tocar nada más -
-    # detectado al corregir el residuo de ~1.808 (ver más abajo). Reusar la
-    # MISMA tabla garantiza coincidencia EXACTA con Cuadro 3 por construcción
-    # (a pedido del usuario, 2026-09-21).
-    total_cols = ["total_total"] + [f"total_{c}" for c in COLUMNAS_TOTAL]
-    tabla_total = generar(especie, ciclo=ciclo)[
-        ["NIVEL", "COD_DEPARTAMENTO", "DEPARTAMENTO", "CODIGO_MUNICIPIO", "MUNICIPIO"] + total_cols
-    ].rename(columns={c: f"blk_total__{c}" for c in total_cols})
+    hojas = [f"macho_{c}" for c in COLUMNAS_MACHO] + [f"hembra_{c}" for c in COLUMNAS_HEMBRA]
+    claves = ["NIVEL", "COD_DEPARTAMENTO", "DEPARTAMENTO", "CODIGO_MUNICIPIO", "MUNICIPIO"]
 
     redistribuido = redistribucion.redistribuir_por_categoria(
-        base[["CODIGO_MUNICIPIO", "orientacionhato"] + cols_sexo],
-        "orientacionhato",
-        cols_sexo,
-        ORIENTACIONES_COLUMNA,
+        base[["CODIGO_MUNICIPIO", "orientacionhato"] + hojas], "orientacionhato", hojas, ORIENTACIONES_COLUMNA
     )
 
-    columnas_finales = list(tabla_total.columns)
-    resultado = tabla_total
+    # Bloque "Total inventario bovino" y metas por sexo/tramo: la MISMA tabla
+    # de Cuadro 3, sin recalcular (coincidencia exacta por construcción).
+    cuadro3 = generar(especie, ciclo=ciclo)
+    total_cols = ["total_total"] + [f"total_{c}" for c in COLUMNAS_TOTAL]
+    columnas: dict[str, pd.Series] = {c: cuadro3[c] for c in claves}
+    columnas.update({f"blk_total__{c}": cuadro3[c] for c in total_cols})
+    columnas.update({f"_meta__{h}": cuadro3[h] for h in hojas})
     for orientacion in ORIENTACIONES_COLUMNA:
-        slug = _ORIENTACION_SLUG[orientacion]
         subset = redistribuido[redistribuido["orientacionhato"] == orientacion]
-        tabla_or = agregador.generar_cuadro(
-            subset[["CODIGO_MUNICIPIO"] + cols_sexo], cols_sexo, columnas_totales=_columnas_totales_bloque_sexo()
-        )
-        renombre = {c: f"blk_{slug}__{c}" for c in cols_sexo}
-        tabla_or = tabla_or.rename(columns=renombre)
-        cols_valor_or = list(renombre.values())
-        # Incluimos las llaves de fila para pegar por posición: como ambas tablas
-        # se construyeron sobre EL MISMO catálogo territorial (mismo orden de
-        # Nacional -> Departamento -> Municipio), es seguro concatenar por índice.
-        resultado = pd.concat(
-            [resultado.reset_index(drop=True), tabla_or[cols_valor_or].reset_index(drop=True)], axis=1
-        )
-        columnas_finales += cols_valor_or
+        # Mismo catálogo territorial = mismo orden de filas que `cuadro3`.
+        tabla_or = agregador.generar_cuadro(subset[["CODIGO_MUNICIPIO"] + hojas], hojas)
+        if not tabla_or[claves].fillna("").equals(cuadro3[claves].fillna("")):
+            raise ValueError(f"Filas desalineadas entre Cuadro 3 y la orientación {orientacion!r}")
+        columnas.update({f"blk_{_ORIENTACION_SLUG[orientacion]}__{h}": tabla_or[h] for h in hojas})
+    resultado = pd.DataFrame(columnas)
 
-    # Consistencia horizontal ENTRE bloques: el bloque "Total inventario
-    # bovino" (= Cuadro 3, fijo desde arriba) y los 6 bloques de orientación
-    # se redondearon cada uno por separado - antes de redondear son EXACTOS
-    # (la redistribución de `redistribucion.py` preserva el total sin
-    # pérdida), pero al redondear cada bloque de forma independiente queda
-    # un residuo (~1.808 animales / 0.006% a nivel nacional, detectado por
-    # el usuario 2026-09-21). Decisión del usuario: el bloque "Total" NO se
-    # toca (debe seguir coincidiendo exacto con Cuadro 3, ver arriba) - el
-    # residuo se absorbe en "Doble propósito" (la orientación más grande, la
-    # que mejor lo diluye proporcionalmente) en vez de en el total. Esto
-    # deja una inconsistencia interna PEQUEÑA y aceptada dentro del propio
-    # bloque "Doble propósito" (su total_X ya no es EXACTO macho_X+hembra_X,
-    # queda desviado por el residuo) - no se puede satisfacer simultáneamente
-    # "Total = Cuadro 3", "Total = suma orientaciones" y "cada bloque
-    # internamente consistente" con redondeo entero simple.
-    slug_absorbe = _ORIENTACION_SLUG["Doble propósito"]
-    for c in total_cols:
-        otras = [
-            resultado[f"blk_{_ORIENTACION_SLUG[o]}__{c}"]
-            for o in ORIENTACIONES_COLUMNA
-            if o != "Doble propósito"
-        ]
-        resultado[f"blk_{slug_absorbe}__{c}"] = resultado[f"blk_total__{c}"] - sum(otras)
+    for h in hojas:
+        partes = [f"blk_{_ORIENTACION_SLUG[o]}__{h}" for o in ORIENTACIONES_COLUMNA]
+        agregador.forzar_suma_exacta(resultado, f"_meta__{h}", partes)
+        if (resultado[partes] < 0).any().any():
+            raise ValueError(f"Cuadro 4/5 ({ciclo}): el ajuste de redondeo dejó valores negativos en {h!r}")
 
-    value_cols_finales = [c for c in columnas_finales if c not in (
-        "NIVEL", "COD_DEPARTAMENTO", "DEPARTAMENTO", "CODIGO_MUNICIPIO", "MUNICIPIO"
-    )]
-    return resultado, value_cols_finales
+    derivadas: dict[str, pd.Series] = {}
+    for orientacion in ORIENTACIONES_COLUMNA:
+        pref = f"blk_{_ORIENTACION_SLUG[orientacion]}__"
+        for destino, fuentes in _columnas_totales().items():
+            derivadas[pref + destino] = sum(
+                derivadas[pref + f] if pref + f in derivadas else resultado[pref + f] for f in fuentes
+            )
+    resultado = pd.concat([resultado, pd.DataFrame(derivadas)], axis=1)
+
+    value_cols_finales = value_cols_por_orientacion()
+    return resultado[claves + value_cols_finales], value_cols_finales

@@ -91,15 +91,7 @@ def _definiciones() -> list[DefinicionCuadro]:
         col_natural, col_total = f"{slug}_natural", f"{slug}_total"
         value_cols_cuadro6_pg += [col_total, col_natural, col_h, col_m, col_j]
         columnas_totales_cuadro6_pg[col_natural] = [col_h, col_m]
-        # OJO - "{sistema}_total = {sistema}_natural + {sistema}_j" NO se
-        # declara acá (a diferencia de "{sistema}_natural = h + m", que sí se
-        # mantiene): el sistema que absorbe el residuo del margen entre
-        # sistemas (ver "total_predios_ganaderos" más abajo y docstring de
-        # `generar_cuadro6` en `cuadros/predio_ganadero.py`) varía fila a
-        # fila (no siempre el mismo, para evitar negativos) y queda con su
-        # propio "_total" ajustado sin que "_natural + _j" lo reproduzca
-        # exacto - mismo trade-off aceptado en "Doble propósito" de Cuadro
-        # 4/5 del libro inventario.
+        columnas_totales_cuadro6_pg[col_total] = [col_natural, col_j]
     # "total_predios_ganaderos" = suma de los 4 "{sistema}_total" (margen de
     # sistema productivo, exhaustivo) - a pedido del usuario 2026-10-02, ver
     # `agregador.forzar_suma_exacta` en `cuadros/predio_ganadero.py`.
@@ -129,6 +121,11 @@ def _definiciones() -> list[DefinicionCuadro]:
         columnas_totales_cuadro7_pg[f"{oslug}_total"] = [f"{oslug}_{predio_ganadero._SISTEMA_SLUG[s]}" for s in predio_ganadero.SISTEMAS_PRODUCTIVOS_ORDEN]
     columnas_totales_cuadro7_margen_orientacion = {
         "total_predios_ganaderos": [f"{predio_ganadero._ORIENTACION_SLUG[o]}_total" for o in predio_ganadero.ORIENTACIONES_ORDEN],
+        # Cada sistema productivo = suma de las 6 orientaciones (2026-12-03).
+        **{
+            f"total_{slug}": [f"{predio_ganadero._ORIENTACION_SLUG[o]}_{slug}" for o in predio_ganadero.ORIENTACIONES_ORDEN]
+            for slug in predio_ganadero._SISTEMA_SLUG.values()
+        },
     }
 
     # Misma geometría con la que `predio_ganadero.generar_cuadro8` construyó
@@ -150,6 +147,11 @@ def _definiciones() -> list[DefinicionCuadro]:
         columnas_totales_cuadro8_pg[f"{gslug}_total"] = [f"{gslug}_{predio_ganadero._SISTEMA_SLUG[s]}" for s in predio_ganadero.SISTEMAS_PRODUCTIVOS_ORDEN]
     columnas_totales_cuadro8_margen_genero = {
         "total_predios_ganaderos": [f"{predio_ganadero._GENERO_BLOQUE_SLUG[g]}_total" for g in predio_ganadero._GENERO_BLOQUE_ORDEN],
+        # Cada sistema productivo = suma de sexos/jurídica (2026-12-03).
+        **{
+            f"total_{slug}": [f"{predio_ganadero._GENERO_BLOQUE_SLUG[g]}_{slug}" for g in predio_ganadero._GENERO_BLOQUE_ORDEN]
+            for slug in predio_ganadero._SISTEMA_SLUG.values()
+        },
     }
 
     # Misma geometría con la que `predio_ganadero.generar_cuadro9` construyó
@@ -245,9 +247,9 @@ def _definiciones() -> list[DefinicionCuadro]:
             inventario.value_cols(), inventario._columnas_totales(),
         ),
         DefinicionCuadro(
-            # "blk_total__*" se reutiliza exacto de Cuadro 3 (ver docstring
-            # de `generar_por_orientacion`) - no se declara acá, solo el
-            # detalle interno de cada bloque de orientación.
+            # total = machos + hembras en las 6 orientaciones, y bloque
+            # "Total" = suma de orientaciones (ver
+            # `columnas_totales_por_orientacion`).
             "inventario_cuadro4_orientacion", inv, "Cuadro 4", 8,
             inventario.value_cols_por_orientacion(), inventario.columnas_totales_por_orientacion(),
         ),
@@ -499,18 +501,28 @@ def _definiciones() -> list[DefinicionCuadro]:
             # dedup geográfico (equipo temático, 2026-10-27, ver
             # `ganadero_historico._comparar_bloque_dedup`) - se eximen de la
             # vertical. Los bloques c2024c1/c2024c2 (copiados del libro
-            # publicado) y "salieron" de los bloques 2025 NO cambiaron, siguen
-            # vertical-consistentes.
+            # publicado) siguen vertical-consistentes. "salieron" de los
+            # bloques 2025 también se exime desde 2026-11-10: ahora lleva
+            # códigos de exclusión "n.d."/"o.c." igual que el resto del
+            # bloque (ver `aplicar_codigos_exclusion.BLOQUES_HISTORICO_2025`),
+            # que rompen la suma municipio->departamento en los municipios
+            # excluidos.
             "ganadero_cuadro4_historico", gan, "Cuadro 4", 7,
             ganadero_historico.generar_cuadro4()[1],
             {"c2025c1_total": ["c2025c1_nuevos", "c2025c1_mantienen"], "c2025c2_total": ["c2025c2_nuevos", "c2025c2_mantienen"]},
-            columnas_sin_vertical=["c2025c1_total", "c2025c1_nuevos", "c2025c1_mantienen", "c2025c2_total", "c2025c2_nuevos", "c2025c2_mantienen"],
+            columnas_sin_vertical=[
+                "c2025c1_total", "c2025c1_nuevos", "c2025c1_salieron", "c2025c1_mantienen",
+                "c2025c2_total", "c2025c2_nuevos", "c2025c2_salieron", "c2025c2_mantienen",
+            ],
         ),
         DefinicionCuadro(
             "ganadero_cuadro5_historico", gan, "Cuadro 5", 7,
             ganadero_historico.generar_cuadro5()[1],
             {"c2025c1_total": ["c2025c1_nuevos", "c2025c1_mantienen"], "c2025c2_total": ["c2025c2_nuevos", "c2025c2_mantienen"]},
-            columnas_sin_vertical=["c2025c1_total", "c2025c1_nuevos", "c2025c1_mantienen", "c2025c2_total", "c2025c2_nuevos", "c2025c2_mantienen"],
+            columnas_sin_vertical=[
+                "c2025c1_total", "c2025c1_nuevos", "c2025c1_salieron", "c2025c1_mantienen",
+                "c2025c2_total", "c2025c2_nuevos", "c2025c2_salieron", "c2025c2_mantienen",
+            ],
         ),
         DefinicionCuadro(
             # Lógica de dedup geográfico del equipo temático (2026-10-27,
@@ -786,6 +798,12 @@ def validar(d: DefinicionCuadro) -> pd.DataFrame:
                 "tipo": "vertical_nacional", "fila_excel": nacional[0], "columna": d.value_cols[j],
                 "detalle": f"nacional: {a} != suma deptos {b} (dif {a-b:+g})",
             })
+
+    # --- Ninguna cantidad publicada puede ser negativa ---
+    for r_, nivel, cd, cm, vals in filas:
+        for c, v in zip(d.value_cols, vals):
+            if v < 0:
+                problemas.append({"tipo": "negativo", "fila_excel": r_, "columna": c, "detalle": f"{nivel} {cd}{cm}: {v}"})
 
     # --- Horizontal: cada relación total/componentes, en TODAS las filas ---
     idx = {c: j for j, c in enumerate(d.value_cols)}
@@ -1063,6 +1081,22 @@ def _comparaciones_cruzadas() -> list[ComparacionCruzada]:
             defs["predio_ganadero_cuadro1"], "total_predios_ganaderos",
             defs["predio_ganadero_cuadro14"], "total_predios_ganaderos",
         ),
+    ] + [
+        # Cuadro 6 y 8 publican el mismo cruce sistema x sexo/jurídica.
+        ComparacionCruzada(
+            f"predio_ganadero: {slug} {gslug} (Cuadro 6 vs Cuadro 8)",
+            defs["predio_ganadero_cuadro6"], f"{slug}_{pref}",
+            defs["predio_ganadero_cuadro8"], f"{gslug}_{slug}",
+        )
+        for slug in predio_ganadero._SISTEMA_SLUG.values()
+        for pref, gslug in [("h", "hombre"), ("m", "mujer"), ("j", "juridica")]
+    ] + [
+        ComparacionCruzada(
+            f"predio_ganadero: total {slug} (Cuadro 6 vs Cuadro 7)",
+            defs["predio_ganadero_cuadro6"], f"{slug}_total",
+            defs["predio_ganadero_cuadro7"], f"total_{slug}",
+        )
+        for slug in predio_ganadero._SISTEMA_SLUG.values()
     ] + [
         ComparacionCruzada(
             f"predio_ganadero: {predio_ganadero._ORIENTACION_SLUG[o]} (Cuadro 4 vs Cuadro 7)",

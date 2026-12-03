@@ -272,3 +272,75 @@ def forzar_suma_exacta(tabla: pd.DataFrame, col_total: str, cols_partes: list[st
     for col in cols_partes:
         tabla.loc[es_depto, col] = tabla.loc[es_depto, "COD_DEPARTAMENTO"].map(dep_agg[col])
         tabla.loc[tabla["NIVEL"] == NIVEL_NACIONAL, col] = muni[col].sum()
+
+
+def _ajustar_matriz(reales, filas: list[int], columnas: list[int]) -> list[list[int]]:
+    """Matriz de enteros >= 0 lo más cercana posible (mínimos cuadrados) a
+    `reales`, cuyas filas suman `filas` y cuyas columnas suman `columnas`.
+    Parte del redondeo simple y corrige de a una unidad por el camino de menor
+    costo (flujo de costo mínimo). Evita poner unidades donde el valor real es
+    0 (combinación que no existe en los datos), salvo que no haya otra opción."""
+    n, m = len(filas), len(columnas)
+    if sum(filas) != sum(columnas):
+        raise ValueError(f"Márgenes incompatibles: {sum(filas)} != {sum(columnas)}")
+    x = [[int(round(float(v))) for v in fila] for fila in reales]
+    while True:
+        falta = [filas[i] - sum(x[i]) for i in range(n)]
+        falta += [-(columnas[j] - sum(x[i][j] for i in range(n))) for j in range(m)]
+        # Nodos 0..n-1 = filas, n..n+m-1 = columnas. Positivo = origen del
+        # camino, negativo = destino. Fila->columna suma 1 en la celda;
+        # columna->fila resta 1.
+        if not any(falta):
+            return x
+        costo = [0.0 if f > 0 else float("inf") for f in falta]
+        previo: list[int | None] = [None] * (n + m)
+        for _ in range(n + m):
+            for i in range(n):
+                for j in range(m):
+                    d = x[i][j] - float(reales[i][j])
+                    mas = 1 + 2 * d + (1000 if float(reales[i][j]) == 0 else 0)
+                    if costo[i] + mas < costo[n + j] - 1e-9:
+                        costo[n + j], previo[n + j] = costo[i] + mas, i
+                    if x[i][j] > 0 and costo[n + j] + 1 - 2 * d < costo[i] - 1e-9:
+                        costo[i], previo[i] = costo[n + j] + 1 - 2 * d, n + j
+        destino = min((k for k in range(n + m) if falta[k] < 0), key=lambda k: costo[k])
+        if costo[destino] == float("inf"):
+            raise ValueError("No existe un ajuste no negativo para esos márgenes")
+        while previo[destino] is not None:
+            origen = previo[destino]
+            if origen < n:
+                x[origen][destino - n] += 1
+            else:
+                x[destino][origen - n] -= 1
+            destino = origen
+
+
+def forzar_doble_margen(
+    tabla: pd.DataFrame, reales: pd.DataFrame, celdas: list[list[str]], margen_filas: list[str], margen_columnas: list[str]
+) -> None:
+    """Ajusta IN-PLACE un cruce de 2 variables para que sume exacto en AMBOS
+    sentidos: `celdas[i][j]` (nombres de columna) suma `margen_filas[i]` a lo
+    largo de j y `margen_columnas[j]` a lo largo de i. Los márgenes no se
+    tocan (deben sumar ya el mismo total en cada municipio).
+
+    Complementa a `forzar_suma_exacta`, que solo garantiza un sentido.
+    `reales`: tabla por CODIGO_MUNICIPIO con los valores SIN redondear.
+    Se ajusta por municipio; departamento y nacional se recalculan sumando."""
+    planas = [c for fila in celdas for c in fila]
+    base = reales.set_index("CODIGO_MUNICIPIO")[planas]
+    es_municipio = tabla["NIVEL"] == NIVEL_MUNICIPIO
+    ancho = len(margen_columnas)
+    nuevos = []
+    for _, fila in tabla[es_municipio].iterrows():
+        cod = fila["CODIGO_MUNICIPIO"]
+        v = base.loc[cod].tolist() if cod in base.index else [0.0] * len(planas)
+        matriz = [v[k:k + ancho] for k in range(0, len(v), ancho)]
+        x = _ajustar_matriz(matriz, [int(fila[c]) for c in margen_filas], [int(fila[c]) for c in margen_columnas])
+        nuevos.append([float(u) for r in x for u in r])
+    muni = pd.DataFrame(nuevos, columns=planas, index=tabla.index[es_municipio])
+    tabla.loc[es_municipio, planas] = muni
+    por_depto = muni.groupby(tabla.loc[es_municipio, "COD_DEPARTAMENTO"]).sum()
+    es_depto = tabla["NIVEL"] == NIVEL_DEPARTAMENTO
+    for c in planas:
+        tabla.loc[es_depto, c] = tabla.loc[es_depto, "COD_DEPARTAMENTO"].map(por_depto[c])
+        tabla.loc[tabla["NIVEL"] == NIVEL_NACIONAL, c] = muni[c].sum()

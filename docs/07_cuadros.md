@@ -116,10 +116,16 @@ Ciclos: C1 en "Cuadro 7" E-Z, C2 en "Cuadro 7" AA-AV.
   Ceba, Levante, Doble propósito, Genética); los predios SIN orientación
   reportada se redistribuyen proporcionalmente entre las 6 categorías
   (`redistribucion.py`), igual que el SAS original.
-- **Nota de redondeo**: el bloque "Total" nunca se deriva de la suma de los 6
-  bloques de orientación (para seguir coincidiendo exacto con Cuadro 3); el
-  residuo de redondeo que eso deja (~0.006% nacional) se absorbe en el bloque
-  "Doble propósito" (el más grande), decisión confirmada por el usuario.
+- **Columnas**: "Total inventario bovino" (7) + 22 por orientación (Total 7,
+  Machos 7, Hembras 8). Hembras separa "De 3 hasta 5 años" y "Mayor de 5
+  años", igual que Cuadro 3 y que el libro publicado 2024 (desde 2026-12-03;
+  antes iban juntas en "Mayor de 3 años").
+- **Nota de redondeo** (corregido 2026-12-03): el residuo entre las 6
+  orientaciones y Cuadro 3 se absorbe por municipio × sexo × tramo, en la
+  orientación más grande de cada caso, y los totales se derivan sumando. Se
+  cumplen a la vez "Total = Cuadro 3", "Total = suma de orientaciones" y
+  "total = machos + hembras". Antes se absorbía solo en los totales de "Doble
+  propósito", lo que dejaba una diferencia de ~1.800 animales y algunos -1.
 - Hoja separada por ciclo: Cuadro 4 = C1, Cuadro 5 = C2 (no comparten hoja,
   a diferencia del resto del libro).
 
@@ -378,21 +384,24 @@ y cruzada entre cuadros), no contra Fedegán.
   con `genero`.
 - **Cálculo**: 4 bloques de sistema productivo, cada uno con Total = Natural
   (Hombre+Mujer) + Jurídica.
-- **`columnas_totales`**: sí para los subtotales internos de cada bloque;
-  `total_predios_ganaderos` general queda independiente (coincide con
-  Cuadro 1).
+- **Consistencia** (corregido 2026-12-03): los 4 totales de sistema suman el
+  total general (= Cuadro 1) y coinciden con Cuadro 7; en cada bloque, Total =
+  Natural + Jurídica exacto (`agregador.forzar_doble_margen`).
 
 ### Cuadro 7 — Predios ganaderos por sistema productivo × orientación del hato
 
 Cruce de `sistemaproductivo` (Cuadro 6) con `orientacionhato` (Cuadro 4).
 1 bloque "Total" + 6 bloques de orientación, cada uno desglosado en 4
-sistemas productivos. Todas las columnas "Total" son independientes (no
-derivadas de sus 4 columnas de sistema productivo). Solo Ciclo 1.
+sistemas productivos. Los totales por orientación (= Cuadro 4) y por sistema
+(= Cuadro 6) quedan fijos y el cruce suma exacto en ambos sentidos desde
+2026-12-03 (`agregador.forzar_doble_margen`). Solo Ciclo 1.
 
 ### Cuadro 8 — Predios ganaderos por sexo/persona jurídica × sistema productivo
 
 Cruce de `genero` con `sistemaproductivo`. 1 bloque "Total" + 3 bloques de
-género, cada uno desglosado en 4 sistemas productivos. Solo Ciclo 1.
+género, cada uno desglosado en 4 sistemas productivos. Solo Ciclo 1. Suma
+exacto en ambos sentidos y coincide celda a celda con Cuadro 6 desde
+2026-12-03 (`agregador.forzar_doble_margen`).
 
 ### Cuadro 9 — Predios ganaderos por sexo, condición jurídica y orientación del hato
 

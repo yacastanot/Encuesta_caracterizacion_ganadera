@@ -316,6 +316,43 @@ _TENENCIA_SLUG = {
     "OTRO": "otro",
 }
 _GENERO_PREFIJO = [("h", "Hombre"), ("m", "Mujer"), ("j", config.GENERO_JURIDICA)]
+_COLUMNA_CUADRO3 = {"Hombre": "hombres", "Mujer": "mujeres", config.GENERO_JURIDICA: "juridica"}
+
+
+def _margen_genero_cuadro3(ciclo: str) -> dict[str, pd.Series]:
+    """Total por sexo/persona jurídica de Cuadro 3 ({genero: Series}, orden
+    Nacional->Departamento->Municipio). Corregido 2026-12-09: los Cuadros
+    7-11 reportan este mismo dato y antes cada uno lo derivaba de sus propias
+    celdas redondeadas, con diferencias de hasta ~30 por nivel."""
+    tabla3, _ = generar_cuadro3(ciclo)
+    return {g: tabla3[c].reset_index(drop=True) for g, c in _COLUMNA_CUADRO3.items()}
+
+
+def _ajustar_cruce_genero(
+    tabla: pd.DataFrame, aggs: dict, ciclo: str, prefijos: list[tuple[str, str]],
+    categorias: list[str], cols_categoria: list[str] | None,
+) -> None:
+    """Ajusta IN-PLACE el cruce sexo x categoría ("{prefijo}_{categoria}")
+    para que cada sexo sume su total de Cuadro 3 y, si hay
+    `cols_categoria` (bloque "general"), cada categoría sume ese bloque - en
+    cada fila de cada nivel (`agregador.forzar_doble_margen_por_nivel`). El
+    bloque general queda independiente, ajustado a "total_ganaderos"."""
+    margen = _margen_genero_cuadro3(ciclo)
+    cols_gen = [f"_margen_{p}" for p, _ in prefijos]
+    for (p, genero), col in zip(prefijos, cols_gen):
+        tabla[col] = margen[genero].to_numpy()
+    celdas = [[f"{p}_{c}" for c in categorias] for p, _ in prefijos]
+    if cols_categoria is None:
+        for fila, col in zip(celdas, cols_gen):
+            agregador.forzar_suma_exacta_por_nivel(tabla, col, fila)
+    else:
+        agregador.forzar_suma_exacta_por_nivel(tabla, "total_ganaderos", cols_categoria)
+        reales = {
+            nivel: df.rename(columns=dict(zip(cols_categoria, [f"_cat_{c}" for c in cols_categoria])))
+            for nivel, df in aggs.items()
+        }
+        agregador.forzar_doble_margen_por_nivel(tabla, reales, celdas, cols_gen, cols_categoria)
+    tabla.drop(columns=cols_gen, inplace=True)
 
 # Respuesta afirmativa: "Si" (sin tilde) es el valor real en Ciclo 1 (sin
 # excepciones, verificado); en Ciclo 2 el valor real es MAYORITARIAMENTE "Sí"
@@ -365,9 +402,8 @@ def generar_cuadro8(ciclo: str = "C1") -> tuple[pd.DataFrame, list[str]]:
     # "total_ganaderos" se reutiliza de Cuadro 1 (no se declara acá) - se
     # ajusta DESPUÉS para que los 3 "_total" de género sumen exacto ese
     # total, ver `_total_ganaderos_cuadro1_libro`.
-    for tenencia in TENENCIA_ORDEN:
-        slug = _TENENCIA_SLUG[tenencia]
-        columnas_totales[slug] = [f"{p}_{slug}" for p, _ in _GENERO_PREFIJO]
+    # Corregido 2026-12-09: el bloque general ya no se deriva de los 3 de
+    # género (ver `_ajustar_cruce_genero`).
 
     value_cols = (
         ["total_ganaderos"] + cols_general
@@ -388,13 +424,12 @@ def generar_cuadro8(ciclo: str = "C1") -> tuple[pd.DataFrame, list[str]]:
     # hojas y recalculando AMBOS márgenes DESPUÉS como sumas frescas, las 3
     # identidades (total_ganaderos, "_total" de género, tenencia general) se
     # cumplen a la vez. Ajuste POR NIVEL (ver `forzar_suma_exacta_por_nivel`).
-    cols_todas = [f"{p}_{_TENENCIA_SLUG[t]}" for p, _ in _GENERO_PREFIJO for t in TENENCIA_ORDEN]
-    agregador.forzar_suma_exacta_por_nivel(tabla, "total_ganaderos", cols_todas)
+    # Corregido 2026-12-09: total de cada sexo = Cuadro 3 y cada tenencia
+    # general = suma de los 3 sexos, en cada nivel (`_ajustar_cruce_genero`).
+    slugs = [_TENENCIA_SLUG[t] for t in TENENCIA_ORDEN]
+    _ajustar_cruce_genero(tabla, aggs, ciclo, _GENERO_PREFIJO, slugs, cols_general)
     for p, _ in _GENERO_PREFIJO:
-        tabla[f"{p}_total"] = tabla[[f"{p}_{_TENENCIA_SLUG[t]}" for t in TENENCIA_ORDEN]].sum(axis=1)
-    for tenencia in TENENCIA_ORDEN:
-        slug = _TENENCIA_SLUG[tenencia]
-        tabla[slug] = tabla[[f"{p}_{slug}" for p, _ in _GENERO_PREFIJO]].sum(axis=1)
+        tabla[f"{p}_total"] = tabla[[f"{p}_{s}" for s in slugs]].sum(axis=1)
     return tabla, value_cols
 
 
@@ -425,8 +460,8 @@ def _generar_cuadro_si_no_por_genero(columna_raw: str, ciclo: str = "C1") -> tup
     # bloques de género. "total_ganaderos" se reutiliza de Cuadro 1 (no se
     # declara acá) - se ajusta DESPUÉS para que general_si+general_no sumen
     # exacto ese total, ver `_total_ganaderos_cuadro1_libro`.
-    columnas_totales["general_si"] = [f"{p}_si" for p, _ in _GENERO_PREFIJO]
-    columnas_totales["general_no"] = [f"{p}_no" for p, _ in _GENERO_PREFIJO]
+    # Corregido 2026-12-09: general_si/general_no ya no se derivan de los 3
+    # bloques de género (ver `_ajustar_cruce_genero`).
 
     value_cols = (
         ["total_ganaderos", "general_si", "general_no"]
@@ -439,10 +474,8 @@ def _generar_cuadro_si_no_por_genero(columna_raw: str, ciclo: str = "C1") -> tup
     # Ajuste sobre las 6 HOJAS reales (género x sí/no), no sobre "general_si"/
     # "general_no" directo - mismo motivo que Cuadro 3/8 (corregido 2026-10-16).
     # Ajuste POR NIVEL (ver `forzar_suma_exacta_por_nivel`).
-    cols_todas = [f"{p}_{s}" for p, _ in _GENERO_PREFIJO for s in ("si", "no")]
-    agregador.forzar_suma_exacta_por_nivel(tabla, "total_ganaderos", cols_todas)
-    tabla["general_si"] = tabla[[f"{p}_si" for p, _ in _GENERO_PREFIJO]].sum(axis=1)
-    tabla["general_no"] = tabla[[f"{p}_no" for p, _ in _GENERO_PREFIJO]].sum(axis=1)
+    # Corregido 2026-12-09: sí+no de cada sexo = Cuadro 3, en cada nivel.
+    _ajustar_cruce_genero(tabla, aggs, ciclo, _GENERO_PREFIJO, ["si", "no"], ["general_si", "general_no"])
     return tabla, value_cols
 
 
@@ -491,8 +524,8 @@ def generar_cuadro10(ciclo: str = "C1") -> tuple[pd.DataFrame, list[str]]:
     # gen_predio/gen_otro derivados de sus 3 bloques de género.
     # "total_ganaderos" se reutiliza de Cuadro 1 (no se declara acá) - se
     # ajusta DESPUÉS para que gen_predio+gen_otro sumen exacto ese total.
-    columnas_totales_10["gen_predio"] = [f"{p}_predio" for p, _ in _GENERO_PREFIJO]
-    columnas_totales_10["gen_otro"] = [f"{p}_otro" for p, _ in _GENERO_PREFIJO]
+    # Corregido 2026-12-09: gen_predio/gen_otro ya no se derivan de los 3
+    # bloques de género (ver `_ajustar_cruce_genero`).
 
     value_cols = (
         ["total_ganaderos", "gen_predio", "gen_otro"]
@@ -507,10 +540,8 @@ def generar_cuadro10(ciclo: str = "C1") -> tuple[pd.DataFrame, list[str]]:
     # Cuadro 3/8/9 (corregido 2026-10-16): se recalculan AMBOS márgenes
     # (por categoría y por género) frescos después del ajuste. Ajuste POR
     # NIVEL (ver `forzar_suma_exacta_por_nivel`).
-    cols_todas = [f"{p}_{s}" for p, _ in _GENERO_PREFIJO for s in ("predio", "otro")]
-    agregador.forzar_suma_exacta_por_nivel(tabla, "total_ganaderos", cols_todas)
-    tabla["gen_predio"] = tabla[[f"{p}_predio" for p, _ in _GENERO_PREFIJO]].sum(axis=1)
-    tabla["gen_otro"] = tabla[[f"{p}_otro" for p, _ in _GENERO_PREFIJO]].sum(axis=1)
+    # Corregido 2026-12-09: total de cada sexo = Cuadro 3, en cada nivel.
+    _ajustar_cruce_genero(tabla, aggs, ciclo, _GENERO_PREFIJO, ["predio", "otro"], ["gen_predio", "gen_otro"])
     for p, _ in _GENERO_PREFIJO:
         tabla[f"{p}_total"] = tabla[f"{p}_predio"] + tabla[f"{p}_otro"]
     return tabla, value_cols
@@ -679,8 +710,11 @@ def generar_cuadro7() -> tuple[pd.DataFrame, list[str]]:
     # "{p}_total" directo - corregido 2026-10-16 (mismo motivo que Cuadro
     # 3/8/9/10): se recalculan los 3 "_total" de género frescos después.
     # Ajuste POR NIVEL (ver `forzar_suma_exacta_por_nivel`).
-    cols_todas = [f"{p}_{_RANGO_EDAD_SLUG[r]}" for p, _ in _GENERO_PREFIJO_CUADRO7 for r in RANGOS_EDAD_ORDEN]
-    agregador.forzar_suma_exacta_por_nivel(tabla, "total_ganaderos", cols_todas)
+    # Corregido 2026-12-09: el total de cada sexo = Cuadro 3 (antes cada
+    # bloque sumaba sus rangos redondeados y difería de Cuadro 3).
+    _ajustar_cruce_genero(
+        tabla, aggs, "C1", _GENERO_PREFIJO_CUADRO7, [_RANGO_EDAD_SLUG[r] for r in RANGOS_EDAD_ORDEN], None
+    )
     for p, _ in _GENERO_PREFIJO_CUADRO7:
         cols_r = [f"{p}_{_RANGO_EDAD_SLUG[r]}" for r in RANGOS_EDAD_ORDEN]
         tabla[f"{p}_total"] = tabla[cols_r].sum(axis=1)

@@ -67,13 +67,13 @@ def construir_2024(ciclo: int) -> pd.DataFrame:
     df = df[~df["CODIGO_MUNICIPIO"].isin(_municipios_excluidos(2024, ciclo))]
     df = preparar_base_c1.deduplicar_predio_ganadero(df)
 
-    conteo_predios_ganadero = df.groupby("IDENT_GANADERO")["predioganid"].transform("count").fillna(1)
+    df["conteo_predios_ganadero"] = df.groupby("IDENT_GANADERO")["predioganid"].transform("count").fillna(1)
 
     factor = calibracion_cobertura_historico.calcular_cal_cobertura(2024, ciclo)
     df = df.merge(factor, on="CODIGO_MUNICIPIO", how="left")
     df["cal_cobertura"] = df["cal_cobertura"].fillna(1.0)
 
-    df["peso_ganadero"] = (1.0 / conteo_predios_ganadero) * df["cal_cobertura"]
+    df["peso_ganadero"] = (1.0 / df["conteo_predios_ganadero"]) * df["cal_cobertura"]  # columna, no la Serie previa: el merge reinicia el índice (corregido 2026-12-09)
     return df[["predioganid", "IDENT_GANADERO", "CODIGO_MUNICIPIO", "peso_ganadero"]]
 
 

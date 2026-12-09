@@ -118,7 +118,10 @@ PASOS_PREDIO_GANADERO = PASOS_GANADERO_COMUN + [
     # Cuadro 15-19: preguntas NUEVAS del cuestionario de Ciclo 2 (sin
     # equivalente en Ciclo 1, ver `cuadros/predio_ganadero.py`) - hojas de un
     # solo bloque, no C1+C2.
-    "cuadro15_predio_ganadero", "cuadro16_predio_ganadero", "cuadro17_predio_ganadero",
+    # Cuadro 15/16 RETIRADOS 2026-12-09 (decisión del usuario): las variables
+    # de área vienen con muchos errores de captura. Se conserva la numeración
+    # (la hoja siguiente sigue siendo "Cuadro 17").
+    "cuadro17_predio_ganadero",
     "cuadro18_predio_ganadero", "cuadro19_predio_ganadero",
 ]
 
@@ -472,7 +475,7 @@ def _paso_cuadro5_ganadero() -> None:
 # `cuadros/ganadero.py`) - sin constante ni paso "_c2".
 COLUMNA_SEGUNDO_CICLO_GAN_C3 = 10   # J
 COLUMNA_SEGUNDO_CICLO_GAN_C6 = 14   # N
-COLUMNA_SEGUNDO_CICLO_GAN_C8 = 34   # AH
+COLUMNA_SEGUNDO_CICLO_GAN_C8 = 33   # AG (corregido 2026-12-09: era 34, corría el bloque una columna)
 COLUMNA_SEGUNDO_CICLO_GAN_C9 = 14   # N
 COLUMNA_SEGUNDO_CICLO_GAN_C10 = 17  # Q
 COLUMNA_SEGUNDO_CICLO_GAN_C11 = 14  # N
@@ -770,33 +773,6 @@ def _paso_cuadro14_predio_ganadero() -> None:
     print(f"  listo ({time.time()-t0:.1f}s). Filas: {len(tabla)}. Total nacional: {tabla.iloc[0]['total_predios_ganaderos']:,.1f}")
 
 
-def _paso_cuadro15_predio_ganadero() -> None:
-    """Cuadro 15 del libro "predio-ganadero" ("Cantidad de predios ganaderos
-    por tipo de cobertura existente en el predio ganadero y área (ha)") -
-    pregunta nueva de Ciclo 2, sin equivalente en Ciclo 1. Ver
-    `cuadros/predio_ganadero.py`."""
-    t0 = time.time()
-    print("Cuadro 15 (predios ganaderos por cobertura de tierra y área - Ciclo 2) ...")
-    tabla, cols = predio_ganadero.generar_cuadro15()
-    ensamblador.guardar_pendiente(
-        "cuadro15_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 15", fila_nacional=11, value_cols=cols
-    )
-    print(f"  listo ({time.time()-t0:.1f}s). Filas: {len(tabla)}. Total nacional: {tabla.iloc[0]['total_predios_ganaderos']:,.1f}")
-
-
-def _paso_cuadro16_predio_ganadero() -> None:
-    """Cuadro 16 del libro "predio-ganadero" ("Cantidad de predios ganaderos
-    por área destinada a ganadería bovina o bufalina") - pregunta nueva de
-    Ciclo 2. Ver `cuadros/predio_ganadero.py`."""
-    t0 = time.time()
-    print("Cuadro 16 (predios ganaderos por área destinada a ganadería bovina/bufalina - Ciclo 2) ...")
-    tabla, cols = predio_ganadero.generar_cuadro16()
-    ensamblador.guardar_pendiente(
-        "cuadro16_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 16", fila_nacional=11, value_cols=cols
-    )
-    print(f"  listo ({time.time()-t0:.1f}s). Filas: {len(tabla)}. Total nacional: {tabla.iloc[0]['total_predios_ganaderos']:,.1f}")
-
-
 def _paso_cuadro17_predio_ganadero() -> None:
     """Cuadro 17 del libro "predio-ganadero" ("Cantidad de predios ganaderos
     ubicados dentro de un área protegida") - pregunta nueva de Ciclo 2. Ver
@@ -875,6 +851,8 @@ def _paso_cuadro9_predio_ganadero_c2() -> None:
     print("Cuadro 9, bloque Segundo ciclo (predios ganaderos por sexo/condición jurídica x orientación del hato - Ciclo 2) ...")
     tabla, cols = predio_ganadero.generar_cuadro9(ciclo="C2")
     ensamblador.guardar_pendiente(
+        # AA = total general del Segundo ciclo (columna agregada 2026-12-09 a la
+        # hoja de publicación, que no la traía).
         "cuadro9_predio_ganadero_c2", tabla, tipo="cuadro", hoja="Cuadro 9", fila_nacional=9, value_cols=cols,
         columna_inicio=COLUMNA_SEGUNDO_CICLO_PG_C9,
     )
@@ -960,8 +938,6 @@ _PASO_FUNC = {
     "cuadro12_predio_ganadero_c2": _paso_cuadro12_predio_ganadero_c2,
     "cuadro13_predio_ganadero": _paso_cuadro13_predio_ganadero,
     "cuadro14_predio_ganadero": _paso_cuadro14_predio_ganadero,
-    "cuadro15_predio_ganadero": _paso_cuadro15_predio_ganadero,
-    "cuadro16_predio_ganadero": _paso_cuadro16_predio_ganadero,
     "cuadro17_predio_ganadero": _paso_cuadro17_predio_ganadero,
     "cuadro18_predio_ganadero": _paso_cuadro18_predio_ganadero,
     "cuadro19_predio_ganadero": _paso_cuadro19_predio_ganadero,

@@ -232,36 +232,10 @@ Segundo ciclo" - y NINGUNA columna cruda relacionada existe en
 `ciclo1encuesta.sas7bdat`: son preguntas nuevas del cuestionario de Ciclo 2,
 no un bloque adicional de una pregunta ya existente en Ciclo 1).
 
-Cuadro 15 - "Cantidad de predios ganaderos, por tipo de cobertura existente
-en el predio ganadero y área (ha)" (pregunta "11.1. De las ___ de esta finca,
-indique la cantidad de terreno utilizada en: 11.1.1. Actividades agrícolas /
-11.1.2. Producción de animales / 11.1.3. Plantaciones forestales / 11.1.4.
-Construcciones para animales / 11.1.5. Otros usos"). Estructura: E = total
-general (independiente) + 5 bloques (uno por tipo de cobertura), cada uno con
-2 columnas: "Total predios" (predios con esa cobertura > 0, EN CUALQUIER
-UNIDAD - es un conteo de predios, no una suma de área) y "Hectáreas" (ver
-`_area_en_hectareas` para la conversión de unidad).
-
-Cuadro 16 - "Cantidad de predios ganaderos por área destinada a ganadería
-bovina o bufalina" (pregunta 12, subconjunto de la pregunta 11.1.2 - "De las
-___ del terreno dedicado a la producción de animales, ¿cuál es la cantidad
-usada para ganadería bovina o bufalina?"). E = total general + F = predios
-con área de producción de animales > 0 + G = hectáreas dedicadas a
-producción de animales + H = hectáreas destinadas a ganadería bovina/bufalina
-(subconjunto de G, NO de la finca completa).
-
-Cuadro 15/16 - CONVERSIÓN DE UNIDAD (decisión confirmada por el usuario,
-2026-09-23): la pregunta de área permite 3 unidades (`unidadmedidaarea`) -
-"Hectáreas" (86.8% de los predios), "Metros cuadrados" (1.1%, se divide entre
-10.000) y **"Fanegadas o Plaza o Cuadra"** (12.0%, 85.856 predios) - esta
-última mezcla 3 unidades tradicionales colombianas DISTINTAS que varían por
-región (fanegada/plaza/cuadra), sin un factor de conversión único y correcto.
-Se decidió NO inventar un factor aproximado: esos predios SÍ cuentan en
-"Total predios" (con área > 0 en su unidad original, cualquiera que sea) pero
-su área NO se suma a ninguna columna en hectáreas (`_area_en_hectareas`
-devuelve `NaN` para ellos, excluidos de la suma). Los valores de área además
-vienen con coma decimal ("0,5") en vez de punto - `_parsear_area` lo
-normaliza antes de convertir a número.
+Cuadro 15 y 16 (cobertura de tierra y área destinada a ganadería) - RETIRADOS
+del libro el 2026-12-09 por decisión del usuario: las variables de área
+(pregunta 11/12) vienen con muchos errores de captura. Se conserva la
+numeración de las hojas (sigue "Cuadro 17").
 
 Cuadro 17 - "Cantidad de predios ganaderos ubicados dentro de un área
 protegida" (pregunta "17. ¿Sabe si su predio ganadero se encuentra ubicado
@@ -655,6 +629,28 @@ def generar_cuadro8() -> tuple[pd.DataFrame, list[str]]:
     return tabla, value_cols
 
 
+def _agregar_margen_auxiliar(
+    maestra: pd.DataFrame, agg: pd.DataFrame, variable: str, categorias: list[str], slug: dict[str, str], prefijo: str
+) -> tuple[pd.DataFrame, list[str]]:
+    """Agrega a `agg` una columna por categoría de `variable` (sin cruzar),
+    calculada igual que en el cuadro que la publica (Cuadro 4 para
+    orientación, Cuadro 7/8 para sistema productivo), para usarla como margen
+    de `agregador.forzar_doble_margen`. Columnas auxiliares: no se publican."""
+    cols = []
+    for categoria in categorias:
+        col = f"_{prefijo}_{slug[categoria]}"
+        cols.append(col)
+        sub = (
+            maestra[maestra[variable] == categoria]
+            .groupby("CODIGO_MUNICIPIO", as_index=False)["peso_predio_ganadero"]
+            .sum()
+            .rename(columns={"peso_predio_ganadero": col})
+        )
+        agg = agg.merge(sub, on="CODIGO_MUNICIPIO", how="left")
+        agg[col] = agg[col].fillna(0.0)
+    return agg, cols
+
+
 # Orden de bloques de género en la plantilla del Cuadro 9 (Mujeres, Hombres,
 # Persona jurídica) - DISTINTO del orden en Cuadro 8 (Hombre, Mujer,
 # jurídica), ver plantilla real.
@@ -705,14 +701,24 @@ def generar_cuadro9(ciclo: str = "C1") -> tuple[pd.DataFrame, list[str]]:
     # las sumas coincidan exacto (margen de género, y cada bloque
     # internamente con sus 6 orientaciones) - ver docstring de
     # `agregador.forzar_suma_exacta`.
-    tabla = agregador.generar_cuadro(agg, value_cols)
+    #
+    # Corregido 2026-12-09: antes cada bloque solo sumaba su total de género,
+    # y cada orientación sumada sobre los 3 bloques no daba la de Cuadro 4
+    # (hasta +144 en "Doble propósito" nacional). Ahora el cruce se ajusta en
+    # los 2 sentidos (`agregador.forzar_doble_margen`), con las orientaciones
+    # calculadas igual que en Cuadro 4.
+    agg, cols_orient = _agregar_margen_auxiliar(
+        maestra, agg, "orientacionhato", ORIENTACIONES_ORDEN, _ORIENTACION_SLUG, "orient"
+    )
+    tabla = agregador.generar_cuadro(agg, value_cols + cols_orient)
     cols_genero_total = [f"{_GENERO_BLOQUE_SLUG[g]}_total" for g in _GENERO_ORDEN_CUADRO9]
     agregador.forzar_suma_exacta(tabla, "total_predios_ganaderos", cols_genero_total)
-    for genero in _GENERO_ORDEN_CUADRO9:
-        gslug = _GENERO_BLOQUE_SLUG[genero]
-        cols_bloque = [f"{gslug}_{_ORIENTACION_SLUG[o]}" for o in ORIENTACIONES_ORDEN]
-        agregador.forzar_suma_exacta(tabla, f"{gslug}_total", cols_bloque)
-    return tabla, value_cols
+    agregador.forzar_suma_exacta(tabla, "total_predios_ganaderos", cols_orient)
+    celdas = [
+        [f"{_GENERO_BLOQUE_SLUG[g]}_{_ORIENTACION_SLUG[o]}" for o in ORIENTACIONES_ORDEN] for g in _GENERO_ORDEN_CUADRO9
+    ]
+    agregador.forzar_doble_margen(tabla, agg, celdas, cols_genero_total, cols_orient)
+    return tabla.drop(columns=cols_orient), value_cols
 
 
 def generar_cuadro10() -> tuple[pd.DataFrame, list[str]]:
@@ -755,14 +761,21 @@ def generar_cuadro10() -> tuple[pd.DataFrame, list[str]]:
     # (coincide con Cuadro 1/.../9), ajustado después para que las 6
     # "{tenencia}_total" sumen exacto ese total (margen de tenencia), y cada
     # bloque de tenencia internamente con sus 4 sistemas productivos.
-    tabla = agregador.generar_cuadro(agg, value_cols)
+    #
+    # Corregido 2026-12-09: cada sistema sumado sobre las 6 tenencias ahora
+    # coincide con el de Cuadro 6/7/8 (`agregador.forzar_doble_margen`).
+    agg, cols_sist = _agregar_margen_auxiliar(
+        maestra, agg, "sistemaproductivo", SISTEMAS_PRODUCTIVOS_ORDEN, _SISTEMA_SLUG, "sist"
+    )
+    tabla = agregador.generar_cuadro(agg, value_cols + cols_sist)
     cols_tenencia_total = [f"{_TENENCIA_SLUG[t]}_total" for t in TENENCIA_ORDEN]
     agregador.forzar_suma_exacta(tabla, "total_predios_ganaderos", cols_tenencia_total)
-    for tenencia in TENENCIA_ORDEN:
-        tslug = _TENENCIA_SLUG[tenencia]
-        cols_bloque = [f"{tslug}_{_SISTEMA_SLUG[s]}" for s in SISTEMAS_PRODUCTIVOS_ORDEN]
-        agregador.forzar_suma_exacta(tabla, f"{tslug}_total", cols_bloque)
-    return tabla, value_cols
+    agregador.forzar_suma_exacta(tabla, "total_predios_ganaderos", cols_sist)
+    celdas = [
+        [f"{_TENENCIA_SLUG[t]}_{_SISTEMA_SLUG[s]}" for s in SISTEMAS_PRODUCTIVOS_ORDEN] for t in TENENCIA_ORDEN
+    ]
+    agregador.forzar_doble_margen(tabla, agg, celdas, cols_tenencia_total, cols_sist)
+    return tabla.drop(columns=cols_sist), value_cols
 
 
 def generar_cuadro11(ciclo: str = "C1") -> tuple[pd.DataFrame, list[str]]:
@@ -840,14 +853,22 @@ def generar_cuadro12(ciclo: str = "C1") -> tuple[pd.DataFrame, list[str]]:
     # (coincide con Cuadro 1/.../11), ajustado después para que las 6
     # "{tenencia}_total" sumen exacto ese total, y cada bloque de tenencia
     # internamente con sus 6 orientaciones.
-    tabla = agregador.generar_cuadro(agg, value_cols)
+    #
+    # Corregido 2026-12-09: cada orientación sumada sobre las 6 tenencias
+    # ahora coincide con la de Cuadro 4 (antes hasta +106 en "Doble
+    # propósito" nacional) - `agregador.forzar_doble_margen`.
+    agg, cols_orient = _agregar_margen_auxiliar(
+        maestra, agg, "orientacionhato", ORIENTACIONES_ORDEN, _ORIENTACION_SLUG, "orient"
+    )
+    tabla = agregador.generar_cuadro(agg, value_cols + cols_orient)
     cols_tenencia_total = [f"{_TENENCIA_SLUG[t]}_total" for t in TENENCIA_ORDEN]
     agregador.forzar_suma_exacta(tabla, "total_predios_ganaderos", cols_tenencia_total)
-    for tenencia in TENENCIA_ORDEN:
-        tslug = _TENENCIA_SLUG[tenencia]
-        cols_bloque = [f"{tslug}_{_ORIENTACION_SLUG[o]}" for o in ORIENTACIONES_ORDEN]
-        agregador.forzar_suma_exacta(tabla, f"{tslug}_total", cols_bloque)
-    return tabla, value_cols
+    agregador.forzar_suma_exacta(tabla, "total_predios_ganaderos", cols_orient)
+    celdas = [
+        [f"{_TENENCIA_SLUG[t]}_{_ORIENTACION_SLUG[o]}" for o in ORIENTACIONES_ORDEN] for t in TENENCIA_ORDEN
+    ]
+    agregador.forzar_doble_margen(tabla, agg, celdas, cols_tenencia_total, cols_orient)
+    return tabla.drop(columns=cols_orient), value_cols
 
 
 def generar_cuadro13() -> tuple[pd.DataFrame, list[str]]:
@@ -952,139 +973,6 @@ def generar_cuadro14() -> tuple[pd.DataFrame, list[str]]:
     # usuario. Orden importa: (B) primero, "cero" se deriva de su resultado.
     agregador.forzar_suma_exacta(tabla, "con_colmenas", ["de_1_a_10", "de_11_a_30", "de_31_a_50", "mas_50"])
     tabla["cero"] = tabla["total_predios_ganaderos"] - tabla["con_colmenas"] - tabla["no_sabe"]
-    return tabla, value_cols
-
-
-def _parsear_area(serie: pd.Series) -> pd.Series:
-    """Columnas de área de Ciclo 2 vienen como texto con coma decimal
-    ("0,5") - normaliza a número. Casos borde verificados en datos reales:
-    "0," (coma sin dígitos, ~decenas de filas) y "," sola (~1 fila) quedan en
-    0.0 y NaN respectivamente (comportamiento de `pd.to_numeric` sobre "0."/
-    "." - ver docstring del módulo)."""
-    texto = serie.astype(str).str.strip().str.replace(",", ".", regex=False)
-    texto = texto.where(~texto.isin(["", "nan", "."]), None)
-    return pd.to_numeric(texto, errors="coerce")
-
-
-_AREA_MAX_HA = 100_000  # ver docstring de `_area_en_hectareas`
-
-
-def _area_en_hectareas(maestra: pd.DataFrame, columna: str) -> pd.Series:
-    """Convierte una columna de área cruda a hectáreas, según
-    `unidadmedidaarea` - ver docstring del módulo (decisión del usuario
-    2026-09-23 sobre "Fanegadas o Plaza o Cuadra", que queda en `NaN`, NO en
-    0 - un `NaN` no se suma en los totales de hectáreas, un 0 sí contaría
-    como área real cero).
-
-    También excluye (deja en `NaN`) valores > `_AREA_MAX_HA` = 100.000 ha por
-    predio - decisión del usuario 2026-09-23: se encontraron ~78 registros
-    (de 712.846) con 300-885 millones de hectáreas (más que el territorio
-    completo de Colombia, imposible para un solo predio - error de captura,
-    no un predio real gigante), que sin excluir inflaban el total nacional a
-    miles de millones de hectáreas. 100.000 ha es muchísimo más grande que
-    cualquier hacienda ganadera conocida en Colombia (las más grandes llegan
-    a unas pocas decenas de miles de ha) - descarta solo los casos
-    claramente imposibles, sin tocar predios grandes pero reales."""
-    valor = _parsear_area(maestra[columna])
-    unidad = maestra["unidadmedidaarea"]
-    ha = pd.Series(pd.NA, index=maestra.index, dtype="Float64")
-    ha = ha.mask((unidad == "Hectáreas").to_numpy(), valor)
-    ha = ha.mask((unidad == "Metros cuadrados").to_numpy(), valor / 10000)
-    # El límite se aplica DESPUÉS de convertir a hectáreas (no sobre el valor
-    # crudo): para filas en "Metros cuadrados" el valor crudo real puede
-    # superar 100.000 sin problema (100.000 m² = 10 ha, un predio normal) -
-    # aplicar el límite antes de dividir por 10.000 habría descartado predios
-    # legítimos reportados en esa unidad.
-    return ha.where(ha <= _AREA_MAX_HA)
-
-
-def generar_cuadro15() -> tuple[pd.DataFrame, list[str]]:
-    """Cuadro 15 - ver docstring del módulo. Total + 5 bloques de cobertura
-    de tierra (cada uno: Total predios + Hectáreas). Solo Ciclo 2 (esta
-    pregunta no existe en Ciclo 1)."""
-    maestra = _leer_maestra("C2")
-
-    agg = maestra.groupby("CODIGO_MUNICIPIO", as_index=False).agg(
-        total_predios_ganaderos=("peso_predio_ganadero", "sum")
-    )
-    value_cols = ["total_predios_ganaderos"]
-    bloques = [
-        ("agricola", "areaagricola"),
-        ("produccion_animales", "areaproducanimales"),
-        ("forestal", "areaforestal"),
-        ("construcciones", "areaconstrucciones"),
-        ("otros_usos", "areaotrosusos"),
-    ]
-    for slug, columna in bloques:
-        valor_num = _parsear_area(maestra[columna])
-        ha = _area_en_hectareas(maestra, columna)
-        col_predios, col_ha = f"{slug}_predios", f"{slug}_ha"
-
-        sub_predios = (
-            maestra[valor_num.fillna(0) > 0]
-            .groupby("CODIGO_MUNICIPIO", as_index=False)["peso_predio_ganadero"]
-            .sum()
-            .rename(columns={"peso_predio_ganadero": col_predios})
-        )
-        agg = agg.merge(sub_predios, on="CODIGO_MUNICIPIO", how="left")
-
-        sub_ha = (
-            maestra.assign(_ha=ha.astype(float) * maestra["peso_predio_ganadero"])
-            .groupby("CODIGO_MUNICIPIO", as_index=False)["_ha"]
-            .sum()
-            .rename(columns={"_ha": col_ha})
-        )
-        agg = agg.merge(sub_ha, on="CODIGO_MUNICIPIO", how="left")
-
-        agg[col_predios] = agg[col_predios].fillna(0.0)
-        agg[col_ha] = agg[col_ha].fillna(0.0)
-        value_cols += [col_predios, col_ha]
-
-    # SIN `columnas_totales` - mismo criterio que el resto del libro (ver
-    # docstring del módulo): "total_predios_ganaderos" es independiente.
-    tabla = agregador.generar_cuadro(agg, value_cols)
-    return tabla, value_cols
-
-
-def generar_cuadro16() -> tuple[pd.DataFrame, list[str]]:
-    """Cuadro 16 - ver docstring del módulo. Total + con área de producción
-    de animales + hectáreas de producción + hectáreas de ganadería bovina/
-    bufalina. Solo Ciclo 2."""
-    maestra = _leer_maestra("C2")
-    valor_produccion = _parsear_area(maestra["areaproducanimales"])
-    ha_produccion = _area_en_hectareas(maestra, "areaproducanimales")
-    ha_ganaderia = _area_en_hectareas(maestra, "areaganaderiabovbuf")
-
-    agg = maestra.groupby("CODIGO_MUNICIPIO", as_index=False).agg(
-        total_predios_ganaderos=("peso_predio_ganadero", "sum")
-    )
-
-    sub_predios = (
-        maestra[valor_produccion.fillna(0) > 0]
-        .groupby("CODIGO_MUNICIPIO", as_index=False)["peso_predio_ganadero"]
-        .sum()
-        .rename(columns={"peso_predio_ganadero": "con_produccion_animales"})
-    )
-    agg = agg.merge(sub_predios, on="CODIGO_MUNICIPIO", how="left")
-
-    for col_ha, serie_ha in [("ha_produccion_animales", ha_produccion), ("ha_ganaderia_bovbuf", ha_ganaderia)]:
-        sub_ha = (
-            maestra.assign(_ha=serie_ha.astype(float) * maestra["peso_predio_ganadero"])
-            .groupby("CODIGO_MUNICIPIO", as_index=False)["_ha"]
-            .sum()
-            .rename(columns={"_ha": col_ha})
-        )
-        agg = agg.merge(sub_ha, on="CODIGO_MUNICIPIO", how="left")
-
-    value_cols = ["total_predios_ganaderos", "con_produccion_animales", "ha_produccion_animales", "ha_ganaderia_bovbuf"]
-    for c in value_cols[1:]:
-        agg[c] = agg[c].fillna(0.0)
-
-    # SIN `columnas_totales` - "ha_ganaderia_bovbuf" es subconjunto real de
-    # "ha_produccion_animales" (pregunta 12 de la ECG), pero cada una se
-    # redondea de forma independiente (mismo criterio horizontal ±1 aceptado
-    # en el resto del proyecto, ver `agregador.py`).
-    tabla = agregador.generar_cuadro(agg, value_cols)
     return tabla, value_cols
 
 

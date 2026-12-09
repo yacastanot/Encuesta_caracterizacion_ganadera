@@ -24,6 +24,16 @@ fila" en cada cuadro — ver `base_maestra_c1.py`/`base_maestra_c2.py`:
 | `peso_ganadero` | `(1 / predios del mismo IDENT_GANADERO) * cal_cobertura` | **Ganaderos** (personas/empresas) | Cuadro 1 "Total ganaderos" y todo el libro "ganadero" |
 | `peso_predio_ganadero` | `calruv * cal_cobertura` | **Pares** predio-ganadero (relaciones, no parcelas) | Cuadro 1 "Total predios ganaderos" y todo el libro "predio-ganadero" |
 
+**Corrección 2026-12-09 (`peso_ganadero`, Segundo ciclo 2025 y base 2024):**
+el conteo de predios por ganadero se calculaba antes de un `merge` que
+reinicia el índice, y se aplicaba alineado por etiqueta, así que 193.996 de
+712.846 filas del Segundo ciclo tomaban el conteo de otra fila (lo mismo en la
+base 2024 de los Cuadros 4/5 del ganadero). Ahora se usa la columna
+`conteo_predios_ganadero` ya alineada. Efecto: "Total ganaderos" del Segundo
+ciclo pasa de 644.456 a 665.008 (Cuadro 1 de los 3 libros y nacional del
+libro ganadero); departamentos y municipios del libro ganadero no cambian
+(usan `peso_ganadero_departamento`/`_municipio`, que ya estaban bien).
+
 `cal_predios`, `cal_cobertura`, `calruv`, `cal_bovinos`, `cal_bufalinos` se
 calculan cada uno en su propio módulo `calibracion_*_c1.py`/`_c2.py` (ver
 [04_modulos.md](04_modulos.md)), independiente de las columnas de inventario
@@ -195,6 +205,18 @@ que solo compara C1/C2 del mismo año 2025.
   REFERENCIA (no del actual), solo los que no siguen en el actual, agrupado
   por el municipio que tenían en la referencia; "se mantienen" = ídem actual,
   los que sí estaban antes.
+- **"Salieron" incluye municipios excluidos en el ciclo actual** (decisión
+  del usuario 2026-12-09, se deja así): si el municipio no tiene información
+  en el ciclo actual ("n.d."/"o.c."), sus ganaderos de la referencia cuentan
+  como "salieron" en departamento y nacional (p. ej. 14.155 de 79.812 en
+  2025-C1 vs 2024-C2), aunque en el municipio se vea el código.
+- **"Nuevos"**: en 2025-C1 vs 2024-C1 (Cuadro 5), Cantagallo, El Carmen de
+  Bolívar y Santa María estaban excluidos en 2024-C1 y casi todos sus
+  ganaderos aparecen como nuevos (2.474) - se dejó así para conservar
+  total = nuevos + se mantienen.
+- Los bloques 2024 conservan los valores publicados en 2024, aunque ahí
+  total ≠ nuevos + se mantienen en ~270 municipios (hasta 32 nacional) -
+  decisión del usuario 2026-12-09.
 - **Cuadro 4** (ciclo cronológico anterior): 2024-C1 vs 2023-C2, 2024-C2 vs
   2024-C1, 2025-C1 vs 2024-C2, 2025-C2 vs 2025-C1.
 - **Cuadro 5** (mismo ciclo, año anterior): 2024-C1 vs 2023-C1, 2025-C1 vs
@@ -250,6 +272,14 @@ que solo compara C1/C2 del mismo año 2025.
 - **`columnas_totales`**: `natural_total = mujeres + hombres`;
   `total_ganaderos = natural_total + juridica`.
 - Ciclos: E-I "Primer ciclo" / J-N "Segundo ciclo", misma hoja "Cuadro 3".
+- **Referencia de sexo/persona jurídica**: los Cuadros 7, 8, 9, 10 y 11
+  usan exactamente estos totales por sexo, en cada nivel (corregido
+  2026-12-09, `ganadero._ajustar_cruce_genero` +
+  `agregador.forzar_doble_margen_por_nivel`): antes cada cuadro los derivaba
+  de sus propias celdas redondeadas y diferían hasta en ~30 a nivel nacional.
+  Cuando el cuadro tiene bloque general (8, 9, 10, 11), ese bloque queda
+  independiente (ajustado al total) y el cruce sexo × categoría suma en los
+  2 sentidos.
 
 ### Cuadro 6 — Ganaderos víctimas de algún delito
 
@@ -408,16 +438,21 @@ exacto en ambos sentidos y coincide celda a celda con Cuadro 6 desde
 Cruce de `genero` con `orientacionhato`. 1 columna "Total" general + 3
 bloques de género (Mujeres/Hombres/Jurídica), cada uno desglosado en las 6
 orientaciones — el "Total" de cada bloque coincide exacto con la columna
-`{género}_total` de Cuadro 8. Ciclos: E-Z "Primer ciclo" / AA en adelante
-"Segundo ciclo", misma hoja.
+`{género}_total` de Cuadro 8, y cada orientación sumada sobre los 3 bloques
+coincide con Cuadro 4 (ajuste en 2 sentidos, `agregador.forzar_doble_margen`,
+corregido 2026-12-09). Ciclos: E-Z "Primer ciclo" (E = total general) /
+AA-AV "Segundo ciclo" (AA = total general), misma hoja. La hoja de
+publicación no traía la columna AA y quedaba corrida una columna; se agregó
+el 2026-12-09.
 
 ### Cuadro 10 — Predios ganaderos por tenencia × sistema productivo
 
 Cruce de `PREDIO_CARGO` (tenencia, mismo catálogo que Cuadro 8 del libro
 ganadero) con `sistemaproductivo`. 1 columna "Total" general + 6 bloques de
 tenencia, cada uno desglosado en 4 sistemas productivos — el "Total" de cada
-bloque de tenencia coincide exacto con `{tenencia}_total` de Cuadro 11. Solo
-Ciclo 1.
+bloque de tenencia coincide exacto con `{tenencia}_total` de Cuadro 11, y
+cada sistema sumado sobre las 6 tenencias coincide con Cuadro 6/7/8 (ajuste en
+2 sentidos, corregido 2026-12-09). Solo Ciclo 1.
 
 ### Cuadro 11 — Predios ganaderos por tenencia del predio
 
@@ -430,7 +465,10 @@ de tenencia coincide exacto con `{tenencia}_total` de Cuadro 10. Ciclos: E-K
 Cruce de `PREDIO_CARGO` con `orientacionhato`. 1 columna "Total" general + 6
 bloques de tenencia, cada uno desglosado en las 6 orientaciones — el "Total"
 de cada bloque de tenencia coincide exacto con `{tenencia}_total` de Cuadro
-11. Ciclos: E-AU "Primer ciclo" / AV en adelante "Segundo ciclo", misma hoja.
+11, y cada orientación sumada sobre las 6 tenencias coincide con Cuadro 4
+(ajuste en 2 sentidos, corregido 2026-12-09; antes difería hasta en ~100
+predios a nivel nacional). Ciclos: E-AU "Primer ciclo" / AV en adelante
+"Segundo ciclo", misma hoja.
 
 ### Cuadro 13 — Predios ganaderos por número de niños residentes (solo Ciclo 1)
 
@@ -450,24 +488,12 @@ de cada bloque de tenencia coincide exacto con `{tenencia}_total` de Cuadro
   si =Sí) — partición exhaustiva de TODOS los predios, no solo los que
   tienen colmenas.
 
-### Cuadro 15 — Predios ganaderos por cobertura de tierra y área (solo Ciclo 2)
+### Cuadro 15 y 16 — Retirados (2026-12-09)
 
-- **Fuente cruda**: `areaagricola`/`areaproducanimales`/`areaforestal`/
-  `areaconstrucciones`/`areaotrosusos` (R16-R20, pregunta 11.1) +
-  `unidadmedidaarea` (R14) para la conversión de unidad.
-- **Cálculo**: E=total general + 5 bloques (uno por tipo de cobertura), cada
-  uno con "Total predios" (con esa cobertura > 0, en cualquier unidad) y
-  "Hectáreas" (`_area_en_hectareas`: Hectáreas tal cual, Metros cuadrados /
-  10.000, "Fanegadas o Plaza o Cuadra" **excluida de la suma** — 3 unidades
-  tradicionales distintas sin factor único, decisión del usuario; también se
-  excluyen valores > 100.000 ha, ~78 registros con errores de captura).
-
-### Cuadro 16 — Predios ganaderos por área de ganadería bovina/bufalina (solo Ciclo 2)
-
-- **Fuente cruda**: `areaproducanimales` (R17, subconjunto de Cuadro 15) y
-  `areaganaderiabovbuf` (R21, pregunta 12).
-- **Cálculo**: E=total + F=con producción animal + G=hectáreas de producción
-  animal + H=hectáreas de ganadería bovina/bufalina (subconjunto de G).
+Cobertura de tierra y área destinada a ganadería: retirados del libro por
+decisión del usuario, porque las variables de área (preguntas 11 y 12) vienen
+con muchos errores de captura. Las hojas se eliminaron y **se conserva la
+numeración** (el libro pasa de Cuadro 14 a Cuadro 17).
 
 ### Cuadro 17 — Predios ganaderos en área protegida (solo Ciclo 2)
 

@@ -448,22 +448,7 @@ def _definiciones() -> list[DefinicionCuadro]:
             "predio_ganadero_cuadro14", pg, "Cuadro 14", 8,
             value_cols_cuadro14_pg, columnas_totales_cuadro14_pg,
         ),
-        DefinicionCuadro(
-            # Solo Ciclo 2 (no existe en C1) - Total + 5 bloques de cobertura
-            # de tierra, sin `columnas_totales` (mismo criterio que el resto
-            # del libro). `value_cols` tomado directo de `generar_cuadro15`
-            # para no duplicar a mano el orden de las 11 columnas.
-            "predio_ganadero_cuadro15", pg, "Cuadro 15", 11,
-            predio_ganadero.generar_cuadro15()[1],
-        ),
-        DefinicionCuadro(
-            # Solo Ciclo 2 - Total + con producción animales + 2 columnas de
-            # hectáreas, sin `columnas_totales` ("ha_ganaderia_bovbuf" es
-            # subconjunto real de "ha_produccion_animales" pero cada una se
-            # redondea independiente, ver docstring de `generar_cuadro16`).
-            "predio_ganadero_cuadro16", pg, "Cuadro 16", 11,
-            ["total_predios_ganaderos", "con_produccion_animales", "ha_produccion_animales", "ha_ganaderia_bovbuf"],
-        ),
+        # Cuadro 15/16: retirados del libro (2026-12-09), ver `cuadros/predio_ganadero.py`.
         DefinicionCuadro(
             # Solo Ciclo 2 - Total + Sí/No/No sabe (área protegida). SIN
             # `columnas_totales` (corregido 2026-09-24 - ver docstring de
@@ -995,6 +980,26 @@ def _comparaciones_cruzadas() -> list[ComparacionCruzada]:
                 (15, "ganadero_cuadro15_signos_clinicos_c2"),
             ]
         ],
+        # --- ganadero: total por sexo/persona jurídica (Cuadro 3 vs 7/8/10) ---
+        # Agregado 2026-12-09: antes cada cuadro derivaba este total de sus
+        # propias celdas y no coincidía con Cuadro 3 (ver
+        # `ganadero._ajustar_cruce_genero`). Cuadro 9/11 no publican ese
+        # total (sí+no), así que no hay columna que comparar.
+        *[
+            ComparacionCruzada(
+                f"ganadero: {col3} (Cuadro 3 vs Cuadro {n}{sufijo})",
+                defs[f"ganadero_cuadro3_sexo{c}"], col3, defs[f"{nombre_def}{c}"], col,
+            )
+            for c, sufijo in [("", ""), ("_c2", " - Ciclo 2")]
+            for n, nombre_def, prefijos in [
+                (7, "ganadero_cuadro7_edad", {"mujeres": "muj", "hombres": "hom", "juridica": "jur"}),
+                (8, "ganadero_cuadro8_tenencia", {"mujeres": "m", "hombres": "h", "juridica": "j"}),
+                (10, "ganadero_cuadro10_lugar_residencia", {"mujeres": "m", "hombres": "h", "juridica": "j"}),
+            ]
+            if not (n == 7 and c)
+            for col3, prefijo in prefijos.items()
+            for col in [f"{prefijo}_total"]
+        ],
         ComparacionCruzada(
             # "total_ganaderos2" (2do bloque de Cuadro 16) también reutiliza
             # Cuadro 1 (mismo total, repetido - ver docstring del módulo).
@@ -1140,8 +1145,7 @@ def _comparaciones_cruzadas() -> list[ComparacionCruzada]:
         for n, nombre_def in [
             (3, "predio_ganadero_cuadro3_c2"), (4, "predio_ganadero_cuadro4_c2"),
             (9, "predio_ganadero_cuadro9_c2"), (11, "predio_ganadero_cuadro11_c2"),
-            (12, "predio_ganadero_cuadro12_c2"), (15, "predio_ganadero_cuadro15"),
-            (16, "predio_ganadero_cuadro16"), (17, "predio_ganadero_cuadro17"),
+            (12, "predio_ganadero_cuadro12_c2"), (17, "predio_ganadero_cuadro17"),
             (18, "predio_ganadero_cuadro18"), (19, "predio_ganadero_cuadro19"),
         ]
     ] + [

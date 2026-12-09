@@ -344,3 +344,40 @@ def forzar_doble_margen(
     for c in planas:
         tabla.loc[es_depto, c] = tabla.loc[es_depto, "COD_DEPARTAMENTO"].map(por_depto[c])
         tabla.loc[tabla["NIVEL"] == NIVEL_NACIONAL, c] = muni[c].sum()
+
+
+def forzar_doble_margen_por_nivel(
+    tabla: pd.DataFrame,
+    reales_por_nivel: dict[str, pd.DataFrame],
+    celdas: list[list[str]],
+    margen_filas: list[str],
+    margen_columnas: list[str],
+) -> None:
+    """Como `forzar_doble_margen`, pero para tablas de
+    `generar_cuadro_dedup_geografico`, donde Nacional/Departamento/Municipio
+    son 3 agregaciones INDEPENDIENTES: el cruce se ajusta por separado en
+    cada fila de cada nivel (nunca se deriva un nivel sumando otro).
+    `reales_por_nivel`: {"nacional"|"departamento"|"municipio": tabla por
+    CODIGO_MUNICIPIO con los valores SIN redondear, sumados con el peso de
+    ese nivel}. Los márgenes no se tocan (deben sumar lo mismo en cada fila)."""
+    planas = [c for fila in celdas for c in fila]
+    ancho = len(margen_columnas)
+    base = {nivel: df.set_index("CODIGO_MUNICIPIO")[planas] for nivel, df in reales_por_nivel.items()}
+    por_depto = base["departamento"].groupby(base["departamento"].index.str[:2]).sum()
+    nacional = base["nacional"].sum()
+    nuevos = {}
+    for idx, fila in tabla.iterrows():
+        nivel = fila["NIVEL"]
+        if nivel == NIVEL_NACIONAL:
+            v = nacional
+        elif nivel == NIVEL_DEPARTAMENTO:
+            cod = fila["COD_DEPARTAMENTO"]
+            v = por_depto.loc[cod] if cod in por_depto.index else None
+        else:
+            cod = fila["CODIGO_MUNICIPIO"]
+            v = base["municipio"].loc[cod] if cod in base["municipio"].index else None
+        v = [0.0] * len(planas) if v is None else [float(x) for x in v.tolist()]
+        matriz = [v[k:k + ancho] for k in range(0, len(v), ancho)]
+        x = _ajustar_matriz(matriz, [int(fila[c]) for c in margen_filas], [int(fila[c]) for c in margen_columnas])
+        nuevos[idx] = [float(u) for r in x for u in r]
+    tabla.loc[list(nuevos), planas] = pd.DataFrame.from_dict(nuevos, orient="index", columns=planas)

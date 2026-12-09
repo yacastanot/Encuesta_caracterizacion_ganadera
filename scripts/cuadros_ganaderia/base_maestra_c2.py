@@ -94,7 +94,7 @@ def construir_base_maestra_c2() -> pd.DataFrame:
     maestra["calruv"] = maestra["calruv"].fillna(1.0)
     maestra["cal_predios"] = maestra["cal_predios"].fillna(1.0)
 
-    maestra["peso_ganadero"] = (1.0 / conteo_predios_ganadero) * maestra["cal_cobertura"]
+    maestra["peso_ganadero"] = (1.0 / maestra["conteo_predios_ganadero"]) * maestra["cal_cobertura"]  # columna, no la Serie previa: el merge reinicia el índice (corregido 2026-12-09)
     maestra["peso_predio_ganadero"] = maestra["calruv"] * maestra["cal_cobertura"]
 
     maestra["peso_ganadero_municipio"] = pd.Series(es_primera_fila_municipio.to_numpy(), index=maestra.index).astype(float) * maestra["cal_cobertura"]

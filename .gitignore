@@ -12,3 +12,6 @@
 # Dentro de scripts/, igual se excluyen los cachés de Python
 **/__pycache__/
 *.pyc
+
+# Contiene identificadores reales de ganaderos: no versionar
+/docs/Tabla_Total_Ganaderos_Ejemplo.xlsx

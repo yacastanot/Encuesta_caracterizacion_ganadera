@@ -134,7 +134,13 @@ def generar(especie: str, ciclo: str = "C1") -> pd.DataFrame:
     """
     base = _preparar(especie, ciclo=ciclo)
     value_cols = _value_cols()
-    return agregador.generar_cuadro(base, value_cols, columnas_totales=_columnas_totales())
+    # Los 13 tramos (6 machos + 7 hembras) se redondean juntos, conservando
+    # la suma: así el total de cada municipio = Fedegán exacto (2026-12-10).
+    # Cuadros 4/5/6 toman sus totales de aquí, así que heredan el ajuste.
+    tramos = [f"macho_{c}" for c in COLUMNAS_MACHO] + [f"hembra_{c}" for c in COLUMNAS_HEMBRA]
+    return agregador.generar_cuadro(
+        base, value_cols, columnas_totales=_columnas_totales(), grupos_redondeo_conjunto=[tramos]
+    )
 
 
 def value_cols() -> list[str]:

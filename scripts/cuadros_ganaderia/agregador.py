@@ -56,8 +56,14 @@ def generar_cuadro(
     catalogo_mun: pd.DataFrame | None = None,
     catalogo_dep: pd.DataFrame | None = None,
     columnas_totales: dict[str, list[str]] | None = None,
+    grupos_redondeo_conjunto: list[list[str]] | None = None,
 ) -> pd.DataFrame:
     """Genera un cuadro con jerarquía Nacional -> Departamento -> Municipio.
+
+    `grupos_redondeo_conjunto`: opcional, listas de columnas que forman una
+    partición de un total (ej. los 13 tramos sexo/edad de bovinos). Cada
+    grupo se redondea por municipio con `redondear_conservando_suma`, de modo
+    que la suma de sus enteros sea round(suma real) - ver esa función.
 
     Parameters
     ----------
@@ -103,7 +109,12 @@ def generar_cuadro(
     # Redondeo único, al nivel más fino - ver "REDONDEO" en el docstring del
     # módulo. Departamento/Nacional se calculan DESPUÉS de esto, como suma de
     # estos enteros, para que sean consistentes por construcción.
-    mun_full[value_cols] = mun_full[value_cols].round(0)
+    redondeadas = set()
+    for grupo in grupos_redondeo_conjunto or []:
+        mun_full[grupo] = redondear_conservando_suma(mun_full[grupo])
+        redondeadas.update(grupo)
+    resto = [c for c in value_cols if c not in redondeadas]
+    mun_full[resto] = mun_full[resto].round(0)
 
     # Consistencia horizontal: columnas "total" se recalculan como la suma de
     # sus componentes YA redondeados (en vez de quedarse con su propio valor
@@ -204,6 +215,32 @@ def generar_cuadro_dedup_geografico(
 
     resultado = pd.concat([filas_nac, depmun], ignore_index=True)
     return resultado[list(t_nac.columns)].reset_index(drop=True)
+
+
+def redondear_conservando_suma(partes: pd.DataFrame) -> pd.DataFrame:
+    """Redondea cada fila de `partes` a enteros cuya suma es round(suma real
+    de la fila) - método del mayor residuo: se trunca cada valor y las
+    unidades que faltan se asignan a los valores con mayor parte decimal.
+    Ningún valor se aleja más de 1 de su valor real, y no hay negativos si la
+    entrada no los tiene.
+
+    Por qué (2026-12-10): el total calibrado de bovinos/búfalos de cada
+    municipio coincide exacto con Fedegán ANTES de redondear, pero redondear
+    los 13 tramos por separado dejaba el total del municipio a 1-3 animales
+    de Fedegán. Con este redondeo el total queda igual a Fedegán."""
+    import numpy as np
+
+    x = partes.to_numpy(dtype=float)
+    piso = np.floor(x + 1e-9)
+    faltan = (np.round(x.sum(axis=1)) - piso.sum(axis=1)).astype(int)
+    resto = x - piso
+    # posición de cada columna en el orden descendente de su parte decimal
+    orden = np.argsort(-resto, axis=1, kind="stable")
+    rango = np.empty_like(orden)
+    filas = np.arange(x.shape[0])[:, None]
+    rango[filas, orden] = np.arange(x.shape[1])[None, :]
+    piso += rango < faltan[:, None]
+    return pd.DataFrame(piso, index=partes.index, columns=partes.columns)
 
 
 def forzar_suma_exacta_por_nivel(tabla: pd.DataFrame, col_total: str, cols_partes: list[str]) -> None:

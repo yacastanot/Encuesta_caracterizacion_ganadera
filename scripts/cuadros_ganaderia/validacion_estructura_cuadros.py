@@ -376,76 +376,77 @@ def _definiciones() -> list[DefinicionCuadro]:
             # Margen de sistema productivo + consistencia interna de cada
             # bloque de orientación - el margen de orientación va aparte
             # (ver "predio_ganadero_cuadro7_margen_orientacion" abajo).
-            "predio_ganadero_cuadro7", pg, "Cuadro 7", 9,
+            "predio_ganadero_cuadro7", pg, "Cuadro 7", 8,
             value_cols_cuadro7_pg, columnas_totales_cuadro7_pg,
         ),
         DefinicionCuadro(
             # 2do margen de Cuadro 7 (orientación) - mismo cuadro/hoja, solo
             # para declarar esta 2da relación (ver nota arriba).
-            "predio_ganadero_cuadro7_margen_orientacion", pg, "Cuadro 7", 9,
+            "predio_ganadero_cuadro7_margen_orientacion", pg, "Cuadro 7", 8,
             value_cols_cuadro7_pg, columnas_totales_cuadro7_margen_orientacion,
         ),
         DefinicionCuadro(
             # Margen de sistema productivo + consistencia interna de cada
             # bloque de género - el margen de género va aparte (ver
             # "predio_ganadero_cuadro8_margen_genero" abajo).
-            "predio_ganadero_cuadro8", pg, "Cuadro 8", 9,
+            "predio_ganadero_cuadro8", pg, "Cuadro 8", 8,
             value_cols_cuadro8_pg, columnas_totales_cuadro8_pg,
         ),
         DefinicionCuadro(
             # 2do margen de Cuadro 8 (género).
-            "predio_ganadero_cuadro8_margen_genero", pg, "Cuadro 8", 9,
+            "predio_ganadero_cuadro8_margen_genero", pg, "Cuadro 8", 8,
             value_cols_cuadro8_pg, columnas_totales_cuadro8_margen_genero,
         ),
         DefinicionCuadro(
             # Margen de género + consistencia interna de cada bloque con sus
             # 6 orientaciones.
-            "predio_ganadero_cuadro9", pg, "Cuadro 9", 9,
+            "predio_ganadero_cuadro9", pg, "Cuadro 9", 8,
             value_cols_cuadro9_pg, columnas_totales_cuadro9_pg,
         ),
         DefinicionCuadro(
-            "predio_ganadero_cuadro9_c2", pg, "Cuadro 9", 9,
+            "predio_ganadero_cuadro9_c2", pg, "Cuadro 9", 8,
             value_cols_cuadro9_pg, columnas_totales_cuadro9_pg,
             columna_inicio=m.COLUMNA_SEGUNDO_CICLO_PG_C9,
         ),
         DefinicionCuadro(
             # Margen de tenencia + consistencia interna de cada bloque con
             # sus 4 sistemas productivos.
-            "predio_ganadero_cuadro10", pg, "Cuadro 10", 8,
+            "predio_ganadero_cuadro10", pg, "Cuadro 10", 7,
             value_cols_cuadro10_pg, columnas_totales_cuadro10_pg,
         ),
         DefinicionCuadro(
-            "predio_ganadero_cuadro11", pg, "Cuadro 11", 11,
+            "predio_ganadero_cuadro11", pg, "Cuadro 11", 7,
             value_cols_cuadro11_pg, columnas_totales_cuadro11_pg,
         ),
         DefinicionCuadro(
-            "predio_ganadero_cuadro11_c2", pg, "Cuadro 11", 11,
+            "predio_ganadero_cuadro11_c2", pg, "Cuadro 11", 7,
             value_cols_cuadro11_pg, columnas_totales_cuadro11_pg,
             columna_inicio=m.COLUMNA_SEGUNDO_CICLO_PG_C11,
         ),
         DefinicionCuadro(
             # Margen de tenencia + consistencia interna de cada bloque con
             # sus 6 orientaciones.
-            # fila_nacional=9 (no 12): el usuario ajustó manualmente la
+            # fila_nacional=8: el usuario ajustó manualmente la
             # estructura de esta hoja en el archivo ya generado (agregó la
             # columna "Total predios ganaderos" que faltaba en el bloque
             # Segundo ciclo) - confirmado correcto por el usuario 2026-10-02,
-            # ver docstring de `generar_cuadro12`.
-            "predio_ganadero_cuadro12", pg, "Cuadro 12", 9,
+            # ver docstring de `generar_cuadro12`. El 2026-12-09 se subió el
+            # cuadro para que empiece como los demás (encabezado en la fila 5).
+            "predio_ganadero_cuadro12", pg, "Cuadro 12", 8,
             value_cols_cuadro12_pg, columnas_totales_cuadro12_pg,
         ),
         DefinicionCuadro(
-            "predio_ganadero_cuadro12_c2", pg, "Cuadro 12", 9,
+            "predio_ganadero_cuadro12_c2", pg, "Cuadro 12", 8,
             value_cols_cuadro12_pg, columnas_totales_cuadro12_pg,
             columna_inicio=m.COLUMNA_SEGUNDO_CICLO_PG_C12,
         ),
         DefinicionCuadro(
-            "predio_ganadero_cuadro13", pg, "Cuadro 13", 8,
+            "predio_ganadero_cuadro13", pg, "Cuadro 13", 7,
             value_cols_cuadro13_pg, columnas_totales_cuadro13_pg,
         ),
         DefinicionCuadro(
             # "con_colmenas" no participa (ver `columnas_totales_cuadro14_pg`).
-            "predio_ganadero_cuadro14", pg, "Cuadro 14", 8,
+            "predio_ganadero_cuadro14", pg, "Cuadro 14", 7,
             value_cols_cuadro14_pg, columnas_totales_cuadro14_pg,
         ),
         # Cuadro 15/16: retirados del libro (2026-12-09), ver `cuadros/predio_ganadero.py`.
@@ -454,14 +455,14 @@ def _definiciones() -> list[DefinicionCuadro]:
             # `columnas_totales` (corregido 2026-09-24 - ver docstring de
             # `generar_cuadro17`): "total_predios_ganaderos" se redondea
             # independiente, igual que el resto del libro.
-            "predio_ganadero_cuadro17", pg, "Cuadro 17", 12,
+            "predio_ganadero_cuadro17", pg, "Cuadro 17", 8,
             ["total_predios_ganaderos", "si", "no", "no_sabe"],
             {"total_predios_ganaderos": ["si", "no", "no_sabe"]},
         ),
         DefinicionCuadro(
             # Solo Ciclo 2 - Total + con razas puras + con cruces (no
             # excluyentes, sin `columnas_totales`).
-            "predio_ganadero_cuadro18", pg, "Cuadro 18", 11,
+            "predio_ganadero_cuadro18", pg, "Cuadro 18", 7,
             ["total_predios_ganaderos", "con_puras", "con_cruces"],
         ),
         DefinicionCuadro(
@@ -469,7 +470,7 @@ def _definiciones() -> list[DefinicionCuadro]:
             # "pura_"/"cruce_" para evitar colisión de slugs, ver docstring
             # de `generar_cuadro19`). `value_cols` tomado directo de la
             # función para no duplicar a mano las 81 columnas.
-            "predio_ganadero_cuadro19", pg, "Cuadro 19", 11,
+            "predio_ganadero_cuadro19", pg, "Cuadro 19", 7,
             predio_ganadero.generar_cuadro19()[1],
         ),
         DefinicionCuadro(
@@ -541,7 +542,7 @@ def _definiciones() -> list[DefinicionCuadro]:
             # `generar_cuadro7`) - cada bloque suma exacto sus 7 rangos, y
             # "total_ganaderos" (E) suma exacto los 3 bloques de género
             # (corregido 2026-09-25, igual que Cuadro 3).
-            "ganadero_cuadro7_edad", gan, "Cuadro 7", 11,
+            "ganadero_cuadro7_edad", gan, "Cuadro 7", 8,
             *_definicion_cuadro7_ganadero(), columnas_sin_vertical=["*"],
         ),
         DefinicionCuadro(

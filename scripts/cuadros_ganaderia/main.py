@@ -28,7 +28,7 @@ RUTA_SALIDA_GANADERO = config.OUTPUT_DIR / "Cuadros caracterización del ganader
 RUTA_SALIDA_PREDIO_GANADERO = config.OUTPUT_DIR / "Cuadros Caracterización predio-ganadero Ciclos 1 y 2_2025_generado.xlsx"
 
 FILA_NACIONAL_CUADRO1_COMUN = 7
-FILA_INICIO_CUADRO2_COMUN = 11
+FILA_INICIO_CUADRO2_COMUN = 7
 
 # Columna donde empieza el bloque "Segundo ciclo" en cada hoja (verificado
 # contra la plantilla real con openpyxl: Cuadro 3/7 tienen bloque Primer ciclo
@@ -341,7 +341,7 @@ def _paso_cuadro7_ganadero() -> None:
     t0 = time.time()
     print("Cuadro 7 (ganaderos por sexo, persona jurídica y edad - Ciclo 1) ...")
     tabla, cols = ganadero.generar_cuadro7()
-    ensamblador.guardar_pendiente("cuadro7_ganadero", tabla, tipo="cuadro", hoja="Cuadro 7", fila_nacional=11, value_cols=cols)
+    ensamblador.guardar_pendiente("cuadro7_ganadero", tabla, tipo="cuadro", hoja="Cuadro 7", fila_nacional=8, value_cols=cols)
     print(f"  listo ({time.time()-t0:.1f}s). Filas: {len(tabla)}. Total nacional: {tabla.iloc[0]['total_ganaderos']:,.1f}")
 
 
@@ -679,7 +679,7 @@ def _paso_cuadro7_predio_ganadero() -> None:
     print("Cuadro 7 (predios ganaderos por sistema productivo x orientación del hato - Ciclo 1) ...")
     tabla, cols = predio_ganadero.generar_cuadro7()
     ensamblador.guardar_pendiente(
-        "cuadro7_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 7", fila_nacional=9, value_cols=cols
+        "cuadro7_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 7", fila_nacional=8, value_cols=cols
     )
     print(f"  listo ({time.time()-t0:.1f}s). Filas: {len(tabla)}. Total nacional: {tabla.iloc[0]['total_predios_ganaderos']:,.1f}")
 
@@ -692,7 +692,7 @@ def _paso_cuadro8_predio_ganadero() -> None:
     print("Cuadro 8 (predios ganaderos por sexo/persona jurídica x sistema productivo - Ciclo 1) ...")
     tabla, cols = predio_ganadero.generar_cuadro8()
     ensamblador.guardar_pendiente(
-        "cuadro8_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 8", fila_nacional=9, value_cols=cols
+        "cuadro8_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 8", fila_nacional=8, value_cols=cols
     )
     print(f"  listo ({time.time()-t0:.1f}s). Filas: {len(tabla)}. Total nacional: {tabla.iloc[0]['total_predios_ganaderos']:,.1f}")
 
@@ -705,7 +705,7 @@ def _paso_cuadro9_predio_ganadero() -> None:
     print("Cuadro 9 (predios ganaderos por sexo/condición jurídica x orientación del hato - Ciclo 1) ...")
     tabla, cols = predio_ganadero.generar_cuadro9()
     ensamblador.guardar_pendiente(
-        "cuadro9_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 9", fila_nacional=9, value_cols=cols
+        "cuadro9_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 9", fila_nacional=8, value_cols=cols
     )
     print(f"  listo ({time.time()-t0:.1f}s). Filas: {len(tabla)}. Total nacional: {tabla.iloc[0]['total_predios_ganaderos']:,.1f}")
 
@@ -718,7 +718,7 @@ def _paso_cuadro10_predio_ganadero() -> None:
     print("Cuadro 10 (predios ganaderos por tenencia x sistema productivo - Ciclo 1) ...")
     tabla, cols = predio_ganadero.generar_cuadro10()
     ensamblador.guardar_pendiente(
-        "cuadro10_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 10", fila_nacional=8, value_cols=cols
+        "cuadro10_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 10", fila_nacional=7, value_cols=cols
     )
     print(f"  listo ({time.time()-t0:.1f}s). Filas: {len(tabla)}. Total nacional: {tabla.iloc[0]['total_predios_ganaderos']:,.1f}")
 
@@ -730,7 +730,7 @@ def _paso_cuadro11_predio_ganadero() -> None:
     print("Cuadro 11 (predios ganaderos por tenencia - Ciclo 1) ...")
     tabla, cols = predio_ganadero.generar_cuadro11()
     ensamblador.guardar_pendiente(
-        "cuadro11_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 11", fila_nacional=11, value_cols=cols
+        "cuadro11_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 11", fila_nacional=7, value_cols=cols
     )
     print(f"  listo ({time.time()-t0:.1f}s). Filas: {len(tabla)}. Total nacional: {tabla.iloc[0]['total_predios_ganaderos']:,.1f}")
 
@@ -743,7 +743,7 @@ def _paso_cuadro12_predio_ganadero() -> None:
     print("Cuadro 12 (predios ganaderos por tenencia x orientación del hato - Ciclo 1) ...")
     tabla, cols = predio_ganadero.generar_cuadro12()
     ensamblador.guardar_pendiente(
-        "cuadro12_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 12", fila_nacional=12, value_cols=cols
+        "cuadro12_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 12", fila_nacional=8, value_cols=cols
     )
     print(f"  listo ({time.time()-t0:.1f}s). Filas: {len(tabla)}. Total nacional: {tabla.iloc[0]['total_predios_ganaderos']:,.1f}")
 
@@ -756,7 +756,7 @@ def _paso_cuadro13_predio_ganadero() -> None:
     print("Cuadro 13 (predios ganaderos por número de niños residentes - Ciclo 1) ...")
     tabla, cols = predio_ganadero.generar_cuadro13()
     ensamblador.guardar_pendiente(
-        "cuadro13_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 13", fila_nacional=8, value_cols=cols
+        "cuadro13_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 13", fila_nacional=7, value_cols=cols
     )
     print(f"  listo ({time.time()-t0:.1f}s). Filas: {len(tabla)}. Total nacional: {tabla.iloc[0]['total_predios_ganaderos']:,.1f}")
 
@@ -768,7 +768,7 @@ def _paso_cuadro14_predio_ganadero() -> None:
     print("Cuadro 14 (predios ganaderos con colmenas - Ciclo 1) ...")
     tabla, cols = predio_ganadero.generar_cuadro14()
     ensamblador.guardar_pendiente(
-        "cuadro14_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 14", fila_nacional=8, value_cols=cols
+        "cuadro14_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 14", fila_nacional=7, value_cols=cols
     )
     print(f"  listo ({time.time()-t0:.1f}s). Filas: {len(tabla)}. Total nacional: {tabla.iloc[0]['total_predios_ganaderos']:,.1f}")
 
@@ -781,7 +781,7 @@ def _paso_cuadro17_predio_ganadero() -> None:
     print("Cuadro 17 (predios ganaderos en área protegida - Ciclo 2) ...")
     tabla, cols = predio_ganadero.generar_cuadro17()
     ensamblador.guardar_pendiente(
-        "cuadro17_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 17", fila_nacional=12, value_cols=cols
+        "cuadro17_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 17", fila_nacional=8, value_cols=cols
     )
     print(f"  listo ({time.time()-t0:.1f}s). Filas: {len(tabla)}. Total nacional: {tabla.iloc[0]['total_predios_ganaderos']:,.1f}")
 
@@ -794,7 +794,7 @@ def _paso_cuadro18_predio_ganadero() -> None:
     print("Cuadro 18 (predios ganaderos por razas puras o cruces - Ciclo 2) ...")
     tabla, cols = predio_ganadero.generar_cuadro18()
     ensamblador.guardar_pendiente(
-        "cuadro18_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 18", fila_nacional=11, value_cols=cols
+        "cuadro18_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 18", fila_nacional=7, value_cols=cols
     )
     print(f"  listo ({time.time()-t0:.1f}s). Filas: {len(tabla)}. Total nacional: {tabla.iloc[0]['total_predios_ganaderos']:,.1f}")
 
@@ -807,7 +807,7 @@ def _paso_cuadro19_predio_ganadero() -> None:
     print("Cuadro 19 (predios ganaderos por raza predominante - Ciclo 2) ...")
     tabla, cols = predio_ganadero.generar_cuadro19()
     ensamblador.guardar_pendiente(
-        "cuadro19_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 19", fila_nacional=11, value_cols=cols
+        "cuadro19_predio_ganadero", tabla, tipo="cuadro", hoja="Cuadro 19", fila_nacional=7, value_cols=cols
     )
     print(f"  listo ({time.time()-t0:.1f}s). Filas: {len(tabla)}. Total nacional: {tabla.iloc[0]['total_predios_ganaderos']:,.1f}")
 
@@ -853,7 +853,7 @@ def _paso_cuadro9_predio_ganadero_c2() -> None:
     ensamblador.guardar_pendiente(
         # AA = total general del Segundo ciclo (columna agregada 2026-12-09 a la
         # hoja de publicación, que no la traía).
-        "cuadro9_predio_ganadero_c2", tabla, tipo="cuadro", hoja="Cuadro 9", fila_nacional=9, value_cols=cols,
+        "cuadro9_predio_ganadero_c2", tabla, tipo="cuadro", hoja="Cuadro 9", fila_nacional=8, value_cols=cols,
         columna_inicio=COLUMNA_SEGUNDO_CICLO_PG_C9,
     )
     print(f"  listo ({time.time()-t0:.1f}s). Filas: {len(tabla)}. Total nacional: {tabla.iloc[0]['total_predios_ganaderos']:,.1f}")
@@ -864,7 +864,7 @@ def _paso_cuadro11_predio_ganadero_c2() -> None:
     print("Cuadro 11, bloque Segundo ciclo (predios ganaderos por tenencia - Ciclo 2) ...")
     tabla, cols = predio_ganadero.generar_cuadro11(ciclo="C2")
     ensamblador.guardar_pendiente(
-        "cuadro11_predio_ganadero_c2", tabla, tipo="cuadro", hoja="Cuadro 11", fila_nacional=11, value_cols=cols,
+        "cuadro11_predio_ganadero_c2", tabla, tipo="cuadro", hoja="Cuadro 11", fila_nacional=7, value_cols=cols,
         columna_inicio=COLUMNA_SEGUNDO_CICLO_PG_C11,
     )
     print(f"  listo ({time.time()-t0:.1f}s). Filas: {len(tabla)}. Total nacional: {tabla.iloc[0]['total_predios_ganaderos']:,.1f}")
@@ -875,7 +875,7 @@ def _paso_cuadro12_predio_ganadero_c2() -> None:
     print("Cuadro 12, bloque Segundo ciclo (predios ganaderos por tenencia x orientación del hato - Ciclo 2) ...")
     tabla, cols = predio_ganadero.generar_cuadro12(ciclo="C2")
     ensamblador.guardar_pendiente(
-        "cuadro12_predio_ganadero_c2", tabla, tipo="cuadro", hoja="Cuadro 12", fila_nacional=12, value_cols=cols,
+        "cuadro12_predio_ganadero_c2", tabla, tipo="cuadro", hoja="Cuadro 12", fila_nacional=8, value_cols=cols,
         columna_inicio=COLUMNA_SEGUNDO_CICLO_PG_C12,
     )
     print(f"  listo ({time.time()-t0:.1f}s). Filas: {len(tabla)}. Total nacional: {tabla.iloc[0]['total_predios_ganaderos']:,.1f}")

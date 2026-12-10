@@ -8,7 +8,7 @@ código corto que ya se aplicó al resto de los cuadros (ver
 
 Cuadro 2 es idéntico en los 3 libros (un solo pendiente "cuadro2_ganadero",
 ver `main.py`): mismas 88 filas, columnas E=Observación Ciclo 1,
-F=Observación Ciclo 2, desde la fila 11.
+F=Observación Ciclo 2, desde la fila 7 (formato del Cuadro 1, 2026-12-09).
 
 IMPORTANTE: igual que `aplicar_codigos_exclusion.py`, este parche debe
 volver a correrse si el libro se reensambla (el reensamblado reconstruye
@@ -25,7 +25,7 @@ import openpyxl
 from . import config
 
 RUTA_EXCLUSION = config.BASE_DIR / "Excluidos" / "Municipios_Sin_Información.xlsx"
-FILA_INICIO = 11
+FILA_INICIO = 7
 COL_C_COD_MUNICIPIO = 3
 COL_E_OBS_C1 = 5
 COL_F_OBS_C2 = 6

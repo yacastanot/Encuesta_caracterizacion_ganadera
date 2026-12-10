@@ -73,10 +73,10 @@ BLOQUES_HISTORICO_2025 = [
 # "Total Nacional" de 12 a 9 en el archivo ya generado (agregó una columna
 # al bloque Segundo ciclo, 2026-10-16) - ver `validacion_estructura_cuadros.py`,
 # mismo ajuste reflejado acá para no desalinear el parche.
-FILA_NACIONAL_OVERRIDE = {
-    "cuadro12_predio_ganadero": 9,
-    "cuadro12_predio_ganadero_c2": 9,
-}
+# 2026-12-09: los cuadros se subieron para que el encabezado empiece en la
+# fila 5 como los demás; `main.py` ya trae la fila correcta (8), así que el
+# ajuste manual ya no hace falta.
+FILA_NACIONAL_OVERRIDE: dict[str, int] = {}
 
 
 def _cargar_mapa_exclusion() -> dict[str, dict[str, str]]:

@@ -2,7 +2,7 @@
 
 Pipeline en Python que reconstruye los cuadros de caracterización ganadera
 (inventario, ganadero, predio-ganadero) de los 3 programas SAS originales de
-Carolina, calibrados contra el marco de Fedegán, para los Ciclos 1 y 2 de
+Carolina, expandidos y ajustados a los totales de referencia de Fedegán, para los Ciclos 1 y 2 de
 vacunación 2025.
 
 ## Inicio rápido
@@ -10,7 +10,7 @@ vacunación 2025.
 ```bash
 pip install -r requirements.txt
 
-# 1. Factores de calibración de Ciclo 1 (calruv, cal_predios, cal_bovinos, cal_bufalinos, cal_cobertura)
+# 1. Factores de expansión y ajuste de Ciclo 1 (calruv, cal_predios, cal_bovinos, cal_bufalinos, cal_cobertura)
 python -m scripts.cuadros_ganaderia.calibracion_ganadero_c1
 
 # 2. Factor F_AJUSTA_BOVINOS/BUFALINOS (inventario) de Ciclo 1
@@ -46,11 +46,11 @@ python -m scripts.cuadros_ganaderia.main --solo cuadro3
 
 **En desarrollo.**
 
-- **Inventario Ciclo 1** (Cuadros 3, 4, 6, 7, 8): completo, calibrado y
-  validado contra Fedegán.
+- **Inventario Ciclo 1** (Cuadros 3, 4, 6, 7, 8): completo, ajustado a los totales de
+  Fedegán y validado contra ellos.
 - **Inventario Ciclo 2**: completo (bloque "Segundo ciclo" de las mismas
   hojas).
-- **Base maestra Ciclo 1** (predio-ganadero deduplicado, pesos de
-  calibración): completa.
-- **Ganadero / predio-ganadero** (`4.2`/`4.3` del SAS original): factores de
-  calibración listos; los cuadros en sí todavía no están escritos.
+- **Base maestra Ciclo 1** (predio-ganadero deduplicado, factores de
+  expansión): completa.
+- **Ganadero / predio-ganadero** (`4.2`/`4.3` del SAS original): cuadros
+  completos para los Ciclos 1 y 2.

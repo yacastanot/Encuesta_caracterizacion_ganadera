@@ -97,7 +97,7 @@ Idéntico en los 3 libros — ver sección 4.
 - **Base/peso**: `base_maestra_inventario_c1.py` (C1) / `preparar_base_c2.cargar_inventario_c2("bovinos")`
   (C2). **No** usa ningún `peso_*` de predio-ganadero — cada fila (registro
   RUV+encuesta) aporta directo sus 26 columnas de tramo, ya multiplicadas por
-  `F_AJUSTA_BOVINOS` (factor Fedegán/RUV por municipio, `calibracion_c1.py`/
+  `F_AJUSTA_BOVINOS` (ajuste de razón Fedegán/RUV por municipio, `calibracion_c1.py`/
   `calibracion_c2.py`).
 - **Cálculo**: suma `columna + columna_NV` por tramo, agrupa 13 tramos en 6
   franjas etarias de publicación (`men_3_mes`...`may_3_ani`, con el tramo
@@ -106,6 +106,18 @@ Idéntico en los 3 libros — ver sección 4.
 - **`columnas_totales`**: sí — `macho_total`/`hembra_total` = suma de sus 6
   tramos; `total_X` = `macho_X + hembra_X` por franja; `total_total` =
   `macho_total + hembra_total`.
+- **Redondeo = Fedegán (2026-12-10)**: antes de redondear, el total de cada
+  municipio ya coincide exacto con Fedegán, pero redondear los 13 tramos por
+  separado lo dejaba a 1-3 animales (nacional: -54 bovinos C1, -70 C2).
+  Ahora los 13 tramos se redondean juntos con
+  `agregador.redondear_conservando_suma` (mayor residuo, parámetro
+  `grupos_redondeo_conjunto` de `generar_cuadro`): total municipal =
+  Fedegán exacto, ningún tramo se mueve más de 1 de su valor real. Aplica
+  igual a búfalos (Cuadro 7). Cuadros 4/5/6 heredan el ajuste porque toman
+  sus totales de aquí. Única diferencia que queda contra Fedegán (mismo
+  universo): municipios donde Fedegán reporta búfalos y el RUV no tiene
+  ninguno (Sibaté en C1, -1; 5 municipios en C2, -47) - no hay registros que
+  ajustar.
 - **Ciclos**: C1 en columnas E-Z de "Cuadro 3"; C2 en columnas AA-AV de la
   MISMA hoja "Cuadro 3" (bloque "Segundo ciclo").
 
@@ -154,8 +166,8 @@ Ciclos: C1 en "Cuadro 7" E-Z, C2 en "Cuadro 7" AA-AV.
 - **Fuente cruda**: `TOTAL_<especie>`/`<especie>_MACHO`/`<especie>_HEMBRA`
   para Equinos, Porcinos, Ovinos, Caprinos, Otros — columnas RUV nativas, sin
   ninguna pregunta de encuesta de por medio.
-- **Cálculo**: suma directa, **sin calibrar** (ni `F_AJUSTA_*` ni ningún
-  `peso_*` — igual que el SAS original, que tampoco calibra estas especies).
+- **Cálculo**: suma directa, **sin ajuste ni expansión** (ni `F_AJUSTA_*` ni ningún
+  `peso_*` — igual que el SAS original, que tampoco ajusta estas especies).
 - **`columnas_totales`**: `TOTAL_<especie>` = `MACHO + HEMBRA` (verificado
   exacto en los datos reales).
 - Bloque C1 ("Cuadro 8" E-S) y C2 ("Cuadro 8" T-AH, misma hoja).
@@ -537,7 +549,7 @@ numeración** (el libro pasa de Cuadro 14 a Cuadro 17).
 - **Columnas K-N ("... nuevos")**: predios/ganaderos/pares que aparecen en
   C2 pero NO en C1 (comparando `CODIGO_SIT`/`IDENT_GANADERO`/`predioganid`
   normalizados por separado contra su universo de C1) + total de animales
-  (bovino+bufalino, sin calibrar) en esos predios físicos nuevos.
+  (bovino+bufalino, sin ajuste a Fedegán) en esos predios físicos nuevos.
 - **Nota histórica**: "Total predios" y "Total predios ganaderos" NO son la
   misma cantidad (a diferencia del SAS original, que las trataba igual) —
   decisión del usuario para no sobreestimar "Total predios" ~+25%.
@@ -555,7 +567,7 @@ numeración** (el libro pasa de Cuadro 14 a Cuadro 17).
 
 ## Ver también
 
-- [01_arquitectura.md](01_arquitectura.md) — los 5 factores de calibración y
+- [01_arquitectura.md](01_arquitectura.md) — los 5 factores de expansión y ajuste (y la terminología) y
   los 3 pesos de conteo, en detalle.
 - [04_modulos.md](04_modulos.md) — qué hace cada módulo `.py`.
 - [05_flujo_datos.md](05_flujo_datos.md) — diagrama del flujo completo.

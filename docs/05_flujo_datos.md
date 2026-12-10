@@ -22,7 +22,7 @@ flowchart LR
         FED[Fedegán Cuadro 2_Cobertura]
     end
 
-    subgraph "1. Calibración (por municipio)"
+    subgraph "1. Factores de expansión y ajuste (por municipio)"
         RUV --> CALRUV[calruv]
         ENC --> CALRUV
         ENC --> CALPRED[cal_predios]
@@ -60,7 +60,7 @@ flowchart LR
 
 1. **Crudo** (`ciclo1encuesta.sas7bdat`): una fila por lote de vacunación en
    una visita a un predio (`FECHA_VACU`, `LOTE_AFT`, `NUMERO_VISITA`...).
-2. **Calibración**: agregado a nivel **municipio** (`CODIGO_MUNICIPIO`) - un
+2. **Factores de expansión y ajuste**: agregado a nivel **municipio** (`CODIGO_MUNICIPIO`) - un
    factor por municipio y especie.
 3. **`cargar_base_cruda`**: nivel **predio** (una fila = un registro crudo,
    sin deduplicar) - los cuadros de inventario (4.1) no deduplican;

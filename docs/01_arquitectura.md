@@ -6,10 +6,10 @@ Los 3 programas SAS originales de Carolina (`Programas Carolina/4.1. cuadros
 inventario.sas`, `4.2. cuadros ganadero.sas`, `4.3. cuadros predio
 ganadero.sas`) calculan los cuadros de publicación de la Encuesta de
 Caracterización Ganadera a partir del RUV (Registro Único de Vacunación) y la
-encuesta que se aplica junto a la vacunación, calibrados contra el marco de
-Fedegán. Este proyecto es la traducción de esos 3 programas a Python,
+encuesta que se aplica junto a la vacunación, expandidos y ajustados a los
+totales de referencia de Fedegán. Este proyecto es la traducción de esos 3 programas a Python,
 manteniendo la misma estructura y las mismas reglas de negocio, pero
-recalculando de forma independiente cada factor de calibración en vez de
+recalculando de forma independiente cada factor de expansión o de ajuste en vez de
 heredarlo de archivos intermedios de SAS/R.
 
 ## Decisión de diseño más importante: nunca heredar un factor sin recalcularlo
@@ -30,15 +30,41 @@ Esto explica por qué casi todos los módulos `calibracion_*.py` tienen la
 misma forma: cargar insumo crudo → calcular factor propio → comparar contra
 heredado (si existe) → guardar el propio.
 
-## Los 5 factores de calibración de Ciclo 1
+## Los 5 factores de expansión y ajuste de Ciclo 1
 
-| Factor | Fórmula | Módulo | Se aplica en |
-|---|---|---|---|
-| `calruv` | `cantpredganruv / cantpredganencuesta` (RUV completo / encuesta, por `predioganid`) | `calibracion_calruv_c1.py` | `peso_predio_ganadero` (`base_maestra.py`) |
-| `cal_cobertura` | `1 / Total Predios Cobertura` (Fedegán) | `calibracion_cobertura_c1.py` | `peso_ganadero` / `peso_predio_ganadero` (`base_maestra.py`) |
-| `cal_predios` | `Total Predios PM (Fedegán) / predios_encuesta` | `calibracion_predios_c1.py` | `peso_predio_fisico` (`base_maestra.py`) → Cuadro 1 "Total predios" |
-| `cal_bovinos` / `cal_bufalinos` | `Total <especie> PM (Fedegán) / animales_encuesta` (`TOTAL_AFT_<esp> + TOTAL_AFT_<esp>_NV`) | `calibracion_bovinos_bufalinos_c1.py` | Factor de `calibracion_ganadero_c1.py`, aún sin cuadro que lo consuma |
-| `F_AJUSTA_BOVINOS` / `F_AJUSTA_BUFALINOS` | `Total <especie> PM (Fedegán) / total_ruv` (suma de los 13 tramos de sexo/edad + su `_NV`) | `calibracion_c1.py` | `preparar_base.aplicar_factor_calibracion` → Cuadros 3/4/5/6/7 |
+| Factor | Tipo | Fórmula | Módulo | Se aplica en |
+|---|---|---|---|---|
+| `calruv` | Expansión (posestratificación al RUV) | `cantpredganruv / cantpredganencuesta` (RUV completo / encuesta, por `predioganid`) | `calibracion_calruv_c1.py` | `peso_predio_ganadero` (`base_maestra.py`) |
+| `cal_cobertura` | Ajuste por cobertura de vacunación | `1 / Total Predios Cobertura` (Fedegán) | `calibracion_cobertura_c1.py` | `peso_ganadero` / `peso_predio_ganadero` (`base_maestra.py`) |
+| `cal_predios` | Expansión (posestratificación a Fedegán) | `Total Predios PM (Fedegán) / predios_encuesta` | `calibracion_predios_c1.py` | `peso_predio_fisico` (`base_maestra.py`) → Cuadro 1 "Total predios" |
+| `cal_bovinos` / `cal_bufalinos` | Expansión (posestratificación a Fedegán) | `Total <especie> PM (Fedegán) / animales_encuesta` (`TOTAL_AFT_<esp> + TOTAL_AFT_<esp>_NV`) | `calibracion_bovinos_bufalinos_c1.py` | Factor de `calibracion_ganadero_c1.py`, aún sin cuadro que lo consuma |
+| `F_AJUSTA_BOVINOS` / `F_AJUSTA_BUFALINOS` | Ajuste de razón (conciliación con Fedegán) | `Total <especie> PM (Fedegán) / total_ruv` (suma de los 13 tramos de sexo/edad + su `_NV`) | `calibracion_c1.py` | `preparar_base.aplicar_factor_calibracion` → Cuadros 3/4/5/6/7 |
+
+## Terminología: expansión, calibración y ajuste
+
+En el código y en los nombres de archivo (`calibracion_*.py`, `Bases
+Calibradas/`, `aplicar_factor_calibracion`) se usa "calibración" para todos
+los factores por razones históricas. En textos para usuarios se distingue
+(revisado 2026-12-10):
+
+- **Calibración** (Deville y Särndal, 1992): modificar los pesos de diseño de
+  una **muestra** lo menos posible para que las variables auxiliares sumen
+  totales poblacionales conocidos, con el fin de estimar mejor *otras*
+  variables. La posestratificación es un caso particular.
+- **Factores de expansión de la encuesta** (`calruv`, `cal_predios`,
+  `cal_bovinos`/`cal_bufalinos`): llevan los registros encuestados (la ECG
+  es una muestra del RUV) a totales conocidos por municipio. Son
+  posestratificación, así que se pueden llamar "factores de expansión
+  posestratificados" o "calibrados" en sentido amplio.
+- **Ajuste de razón** (`F_AJUSTA_BOVINOS`/`BUFALINOS`): multiplica el
+  inventario del **RUV** (registro administrativo, no muestra) por Fedegán /
+  RUV en cada municipio. La variable que se ajusta es la misma que se
+  publica, así que el total municipal queda igual a Fedegán por
+  construcción: no corrige error de muestreo, concilia con la fuente de
+  referencia y conserva la distribución por sexo y edad del RUV. Llamarlo
+  "ajuste a los totales de Fedegán" o "conciliación"; no "calibración".
+- **Ajuste por cobertura** (`cal_cobertura`): lleva lo vacunado a la
+  población meta usando la tasa de cobertura de Fedegán.
 
 **`cal_cobertura` fue corregido el 2026-09-23**: la fórmula original era
 `2 - Total Predios Cobertura` (coincidía EXACTO con el heredado de Carolina,

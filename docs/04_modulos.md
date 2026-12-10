@@ -126,7 +126,7 @@ donde `total_ruv` es la suma de los 13 tramos de sexo/edad (+ su propia
 `_NV`) de `preparar_base.columnas_inventario(especie)` - **el mismo detalle
 que multiplica `preparar_base.aplicar_factor_calibracion`**, no un agregado
 aparte (ver docstring del módulo: usar un proxy distinto dejaba un residual
-del total calibrado contra Fedegán incluso en municipios con match perfecto).
+del total ajustado frente a Fedegán incluso en municipios con match perfecto).
 Municipios sin fila en Fedegán ese ciclo quedan con factor `0` (no `1.0`):
 no aportan su inventario crudo sin escalar. También expone
 `_fedegan_ciclo1_con_codigo_municipio()`, reutilizada por otros módulos de
@@ -256,6 +256,27 @@ Correr después de regenerar cualquier cuadro de inventario, como chequeo de
 salud del pipeline completo.
 ```
 python -m scripts.cuadros_ganaderia.validacion_totales_inventario_c1
+```
+
+### `validacion_fedegan.py`
+Lee los libros de inventario ya publicados (output y publicación) y compara,
+por municipio y total nacional, Cuadro 1 "Total predios", Cuadro 3 "Total
+bovinos" y Cuadro 7 "Total de búfalos" contra Fedegán, en los dos ciclos y
+sobre el mismo universo (sin municipios excluidos). Esperado: diferencia 0,
+salvo municipios con búfalos en Fedegán y sin registros en el RUV.
+```
+python -m scripts.cuadros_ganaderia.validacion_fedegan
+```
+
+## Actualizar libros ya formateados
+
+### `actualizar_libro.py`
+Escribe en un libro existente las cifras de los pasos calculados
+(`main.py --solo`), celda por celda y por clave territorial, sin tocar
+formato ni celdas con texto (n.d./o.c.). Úselo en lugar de `--ensamblar`
+cuando el libro ya tiene ajustes de formato. Sin `--escribir` solo informa.
+```
+python -m scripts.cuadros_ganaderia.actualizar_libro inventario cuadro3 cuadro3_c2 --destino ambos --escribir
 ```
 
 ## Ver también
